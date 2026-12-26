@@ -25,7 +25,7 @@
 | `lat` | `number` | `-90` 〜 `90` (必須) | 検索中心の緯度 |
 | `lng` | `number` | `-180` 〜 `180` (必須) | 検索中心の経度 |
 | `radius` | `number` | `300` 〜 `3000` (既定: `1000`) | 検索半径 (m) |
-| `genre` | `string` | `all` / `ramen` / `cafe` / `izakaya` / `japanese` / `western` / `yakiniku` / `sushi` (既定: `all`) | 飲食店ジャンル |
+| `genre` | `string` | 全32ジャンル（`all`, `ramen`, `noodle`, `sushi`, `izakaya`, `yakitori`, `yakiniku`, `japanese`, `tonkatsu`, `seafood`, `hotpot`, `italian`, `pizza`, `french`, `western`, `steak`, `hamburger`, `spanish`, `mexican`, `chinese`, `korean`, `curry`, `ethnic`, `cafe`, `bakery`, `sweets`, `bar`, `fine_dining`, `buffet`, `breakfast`, `family_fast`, `healthy` / 既定: `all`） | 飲食店ジャンル |
 | `rankPreference` | `string` | `"POPULARITY"` \| `"DISTANCE"` (既定: `"POPULARITY"`) | Places API の取得優先順 |
 
 #### Google Places API (New) リクエスト仕様

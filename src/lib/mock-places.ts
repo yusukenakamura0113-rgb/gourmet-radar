@@ -4,7 +4,7 @@ import type { GenreKey, PlaceItem, PriceLevel, RankPreference } from "./types";
 interface MockRestaurantSeed {
   id: string;
   name: string;
-  genre: Exclude<GenreKey, "all">;
+  genres: Exclude<GenreKey, "all">[];
   primaryTypeDisplayName: string;
   streetSuffix: string;
   northMeters: number;
@@ -19,7 +19,7 @@ const MOCK_SEEDS: MockRestaurantSeed[] = [
   {
     id: "mock-ramen-01",
     name: "中華そば 琥珀堂",
-    genre: "ramen",
+    genres: ["ramen", "noodle"],
     primaryTypeDisplayName: "ラーメン店",
     streetSuffix: "1-14-8 グルメビル1F",
     northMeters: 140,
@@ -32,7 +32,7 @@ const MOCK_SEEDS: MockRestaurantSeed[] = [
   {
     id: "mock-sushi-01",
     name: "鮨 凛（りん）",
-    genre: "sushi",
+    genres: ["sushi", "seafood", "fine_dining"],
     primaryTypeDisplayName: "寿司店",
     streetSuffix: "2-8-3 B1F",
     northMeters: -180,
@@ -45,7 +45,7 @@ const MOCK_SEEDS: MockRestaurantSeed[] = [
   {
     id: "mock-cafe-01",
     name: "ROASTERY & BAKERY KOTO",
-    genre: "cafe",
+    genres: ["cafe", "bakery", "breakfast", "sweets"],
     primaryTypeDisplayName: "スペシャルティカフェ",
     streetSuffix: "1-5-12 テラス1F",
     northMeters: 90,
@@ -58,7 +58,7 @@ const MOCK_SEEDS: MockRestaurantSeed[] = [
   {
     id: "mock-yakiniku-01",
     name: "炭火焼肉 黒毛和牛 焔",
-    genre: "yakiniku",
+    genres: ["yakiniku", "steak", "korean"],
     primaryTypeDisplayName: "焼肉店",
     streetSuffix: "3-2-19 2F",
     northMeters: 310,
@@ -71,7 +71,7 @@ const MOCK_SEEDS: MockRestaurantSeed[] = [
   {
     id: "mock-western-01",
     name: "Bistro L'Étoile（レトワール）",
-    genre: "western",
+    genres: ["french", "western", "bar", "fine_dining"],
     primaryTypeDisplayName: "フレンチビストロ",
     streetSuffix: "2-19-4 アネックス1F",
     northMeters: -240,
@@ -84,7 +84,7 @@ const MOCK_SEEDS: MockRestaurantSeed[] = [
   {
     id: "mock-izakaya-01",
     name: "大衆酒場 魚と日本酒 まるよし",
-    genre: "izakaya",
+    genres: ["izakaya", "seafood", "hotpot"],
     primaryTypeDisplayName: "居酒屋",
     streetSuffix: "1-9-2 駅前横丁",
     northMeters: 160,
@@ -97,7 +97,7 @@ const MOCK_SEEDS: MockRestaurantSeed[] = [
   {
     id: "mock-japanese-01",
     name: "割烹・旬菜 季節の食卓 彩",
-    genre: "japanese",
+    genres: ["japanese", "tonkatsu", "healthy"],
     primaryTypeDisplayName: "日本料理店",
     streetSuffix: "2-22-7 和風館1F",
     northMeters: -380,
@@ -110,7 +110,7 @@ const MOCK_SEEDS: MockRestaurantSeed[] = [
   {
     id: "mock-ramen-02",
     name: "濃厚鶏白湯 麺処 はやぶさ",
-    genre: "ramen",
+    genres: ["ramen", "chinese"],
     primaryTypeDisplayName: "ラーメン店",
     streetSuffix: "3-11-5",
     northMeters: 420,
@@ -123,7 +123,7 @@ const MOCK_SEEDS: MockRestaurantSeed[] = [
   {
     id: "mock-western-02",
     name: "Trattoria Sole（ソーレ）",
-    genre: "western",
+    genres: ["italian", "pizza", "western", "spanish"],
     primaryTypeDisplayName: "イタリアン",
     streetSuffix: "1-17-10 3F",
     northMeters: -110,
@@ -136,7 +136,7 @@ const MOCK_SEEDS: MockRestaurantSeed[] = [
   {
     id: "mock-izakaya-02",
     name: "備長炭やきとり 鳥政",
-    genre: "izakaya",
+    genres: ["izakaya", "yakitori"],
     primaryTypeDisplayName: "焼鳥・居酒屋",
     streetSuffix: "2-4-11 路地裏1F",
     northMeters: -520,
@@ -149,7 +149,7 @@ const MOCK_SEEDS: MockRestaurantSeed[] = [
   {
     id: "mock-japanese-02",
     name: "手打ち蕎麦と天ぷら くらた",
-    genre: "japanese",
+    genres: ["japanese", "noodle"],
     primaryTypeDisplayName: "そば・和食",
     streetSuffix: "3-6-1",
     northMeters: 640,
@@ -161,9 +161,9 @@ const MOCK_SEEDS: MockRestaurantSeed[] = [
   },
   {
     id: "mock-cafe-02",
-    name: "喫茶 琥珀時間",
-    genre: "cafe",
-    primaryTypeDisplayName: "純喫茶・カフェ",
+    name: "スパイスカレー＆喫茶 琥珀時間",
+    genres: ["cafe", "curry", "ethnic", "sweets"],
+    primaryTypeDisplayName: "カレー・カフェ",
     streetSuffix: "1-21-3 2F",
     northMeters: -65,
     eastMeters: 175,
@@ -174,9 +174,9 @@ const MOCK_SEEDS: MockRestaurantSeed[] = [
   },
   {
     id: "mock-yakiniku-02",
-    name: "熟成ホルモン酒場 まるたけ",
-    genre: "yakiniku",
-    primaryTypeDisplayName: "ホルモン・焼肉",
+    name: "クラフトバーガー＆グリル まるたけ",
+    genres: ["hamburger", "steak", "mexican", "family_fast", "buffet"],
+    primaryTypeDisplayName: "ハンバーガー・グリル",
     streetSuffix: "2-15-8",
     northMeters: 730,
     eastMeters: 380,
@@ -188,7 +188,7 @@ const MOCK_SEEDS: MockRestaurantSeed[] = [
   {
     id: "mock-sushi-02",
     name: "立ち食い鮨 江戸前 銀鱗",
-    genre: "sushi",
+    genres: ["sushi", "seafood"],
     primaryTypeDisplayName: "立ち食い寿司",
     streetSuffix: "1-3-6 駅北口ガード下",
     northMeters: 210,
@@ -201,7 +201,7 @@ const MOCK_SEEDS: MockRestaurantSeed[] = [
   {
     id: "mock-ramen-03",
     name: "煮干し中華そば 潮騒",
-    genre: "ramen",
+    genres: ["ramen", "chinese"],
     primaryTypeDisplayName: "ラーメン店",
     streetSuffix: "4-1-9",
     northMeters: -780,
@@ -245,7 +245,7 @@ export function generateMockPlaces(params: {
     111_320 * Math.max(0.2, Math.cos((lat * Math.PI) / 180));
 
   const generated = MOCK_SEEDS.filter((seed) =>
-    genre === "all" ? true : seed.genre === genre
+    genre === "all" ? true : seed.genres.includes(genre)
   )
     .map((seed) => {
       const placeLat = Number((lat + seed.northMeters / metersPerDegLat).toFixed(6));

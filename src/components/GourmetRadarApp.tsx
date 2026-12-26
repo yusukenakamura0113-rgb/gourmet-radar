@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { FilterSortBar } from "@/components/FilterSortBar";
+import { GenrePickerModal } from "@/components/GenrePickerModal";
 import { Header } from "@/components/Header";
 import { PlaceCard } from "@/components/PlaceCard";
 import { SearchControls } from "@/components/SearchControls";
@@ -94,11 +95,12 @@ export function GourmetRadarApp() {
   const [isRefreshCooldown, setIsRefreshCooldown] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // モックモード案内UI・全国駅選択モーダルの開閉
+  // モックモード案内UI・全国駅選択・全ジャンル選択モーダルの開閉
   const [mockBannerDismissed, setMockBannerDismissed] =
     useState<boolean>(false);
   const [mockGuideExpanded, setMockGuideExpanded] = useState<boolean>(false);
   const [stationPickerOpen, setStationPickerOpen] = useState<boolean>(false);
+  const [genrePickerOpen, setGenrePickerOpen] = useState<boolean>(false);
 
   const abortRef = useRef<AbortController | null>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -417,6 +419,13 @@ export function GourmetRadarApp() {
         onSelectArea={handleSelectPresetArea}
       />
 
+      <GenrePickerModal
+        isOpen={genrePickerOpen}
+        selectedGenre={genre}
+        onClose={() => setGenrePickerOpen(false)}
+        onSelectGenre={setGenre}
+      />
+
       <SearchControls
         radius={radius}
         genre={genre}
@@ -427,6 +436,7 @@ export function GourmetRadarApp() {
         onChangeRadius={setRadius}
         onChangeGenre={setGenre}
         onChangeRankPreference={setRankPreference}
+        onOpenGenrePicker={() => setGenrePickerOpen(true)}
         onSearch={handleForceRefresh}
       />
 

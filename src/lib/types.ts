@@ -1,12 +1,44 @@
 export type GenreKey =
   | "all"
   | "ramen"
-  | "cafe"
+  | "noodle"
+  | "sushi"
   | "izakaya"
+  | "yakitori"
+  | "yakiniku"
+  | "japanese"
+  | "tonkatsu"
+  | "seafood"
+  | "hotpot"
+  | "italian"
+  | "pizza"
+  | "french"
+  | "western"
+  | "steak"
+  | "hamburger"
+  | "spanish"
+  | "mexican"
+  | "chinese"
+  | "korean"
+  | "curry"
+  | "ethnic"
+  | "cafe"
+  | "bakery"
+  | "sweets"
+  | "bar"
+  | "fine_dining"
+  | "buffet"
+  | "breakfast"
+  | "family_fast"
+  | "healthy";
+
+export type GenreCategoryKey =
+  | "all"
   | "japanese"
   | "western"
-  | "yakiniku"
-  | "sushi";
+  | "asian"
+  | "cafe_sweets"
+  | "scene";
 
 export type RankPreference = "POPULARITY" | "DISTANCE";
 
@@ -62,17 +94,62 @@ export interface GenreOption {
   key: GenreKey;
   label: string;
   emoji: string;
+  category: GenreCategoryKey;
+  keywords: string;
+  featured?: boolean;
 }
 
+export const GENRE_CATEGORIES: { key: Exclude<GenreCategoryKey, "all">; label: string }[] = [
+  { key: "japanese", label: "和食・麺・居酒屋" },
+  { key: "western", label: "洋食・欧米・肉" },
+  { key: "asian", label: "中華・アジア・カレー" },
+  { key: "cafe_sweets", label: "カフェ・パン・スイーツ" },
+  { key: "scene", label: "バー・シーン別" },
+];
+
 export const GENRE_OPTIONS: GenreOption[] = [
-  { key: "all", label: "すべて", emoji: "🍽️" },
-  { key: "ramen", label: "ラーメン", emoji: "🍜" },
-  { key: "cafe", label: "カフェ", emoji: "☕" },
-  { key: "izakaya", label: "居酒屋", emoji: "🏮" },
-  { key: "japanese", label: "和食", emoji: "🍱" },
-  { key: "western", label: "洋食", emoji: "🍝" },
-  { key: "yakiniku", label: "焼肉", emoji: "🥩" },
-  { key: "sushi", label: "寿司", emoji: "🍣" },
+  { key: "all", label: "すべて", emoji: "🍽️", category: "all", keywords: "すべて 飲食店 全ジャンル", featured: true },
+
+  // 和食・麺・居酒屋
+  { key: "ramen", label: "ラーメン", emoji: "🍜", category: "japanese", keywords: "らーめん つけ麺 まぜそば", featured: true },
+  { key: "noodle", label: "うどん・そば", emoji: "🥢", category: "japanese", keywords: "うどん そば 蕎麦 麺類", featured: true },
+  { key: "sushi", label: "寿司", emoji: "🍣", category: "japanese", keywords: "すし 鮨 回転寿司", featured: true },
+  { key: "izakaya", label: "居酒屋", emoji: "🏮", category: "japanese", keywords: "いざかや 酒場 飲み屋", featured: true },
+  { key: "yakitori", label: "焼鳥・串", emoji: "🍢", category: "japanese", keywords: "やきとり 焼き鳥 串焼き", featured: true },
+  { key: "yakiniku", label: "焼肉", emoji: "🥩", category: "japanese", keywords: "やきにく ホルモン 肉", featured: true },
+  { key: "japanese", label: "和食・定食", emoji: "🍱", category: "japanese", keywords: "わしょく 日本料理 定食 割烹 天ぷら", featured: true },
+  { key: "tonkatsu", label: "とんかつ", emoji: "🍤", category: "japanese", keywords: "トンカツ 揚げ物 カツ丼" },
+  { key: "seafood", label: "海鮮・魚介", emoji: "🐟", category: "japanese", keywords: "かいせん 海鮮丼 牡蠣 オイスター 魚" },
+  { key: "hotpot", label: "鍋・しゃぶしゃぶ", emoji: "🍲", category: "japanese", keywords: "なべ もつ鍋 すき焼き しゃぶしゃぶ" },
+
+  // 洋食・欧米・肉
+  { key: "italian", label: "イタリアン", emoji: "🍝", category: "western", keywords: "パスタ いたりあん オステリア トラットリア", featured: true },
+  { key: "pizza", label: "ピザ", emoji: "🍕", category: "western", keywords: "ぴざ ピッツァ" },
+  { key: "french", label: "フレンチ", emoji: "🥂", category: "western", keywords: "ふれんち ビストロ フランス料理" },
+  { key: "western", label: "洋食", emoji: "🍳", category: "western", keywords: "ようしょく オムライス ハンバーグ ダイナー", featured: true },
+  { key: "steak", label: "ステーキ", emoji: "🍖", category: "western", keywords: "すてーき 鉄板焼き グリル 肉" },
+  { key: "hamburger", label: "ハンバーガー", emoji: "🍔", category: "western", keywords: "ばーがー グルメバーガー", featured: true },
+  { key: "spanish", label: "スペイン・バル", emoji: "🥘", category: "western", keywords: "すぺいん タパス パエリア 地中海" },
+  { key: "mexican", label: "メキシカン", emoji: "🌮", category: "western", keywords: "めきしかん タコス ブリトー" },
+
+  // 中華・アジア・カレー
+  { key: "chinese", label: "中華・餃子", emoji: "🥟", category: "asian", keywords: "ちゅうか ぎょうざ 飲茶 点心 台湾 町中華", featured: true },
+  { key: "korean", label: "韓国料理", emoji: "🌶️", category: "asian", keywords: "かんこく サムギョプサル チゲ", featured: true },
+  { key: "curry", label: "カレー", emoji: "🍛", category: "asian", keywords: "かれー スパイスカレー インド ナン スリランカ", featured: true },
+  { key: "ethnic", label: "タイ・アジア", emoji: "🌿", category: "asian", keywords: "えすにっく たい ベトナム フォー インドネシア" },
+
+  // カフェ・パン・スイーツ
+  { key: "cafe", label: "カフェ・喫茶", emoji: "☕", category: "cafe_sweets", keywords: "かふぇ コーヒー 珈琲 喫茶店 紅茶", featured: true },
+  { key: "bakery", label: "パン・ベーカリー", emoji: "🥐", category: "cafe_sweets", keywords: "ぱん べーかりー ベーグル サンドイッチ", featured: true },
+  { key: "sweets", label: "スイーツ", emoji: "🍰", category: "cafe_sweets", keywords: "すいーつ ケーキ デザート アイス ドーナツ チョコ パフェ", featured: true },
+
+  // バー・シーン別
+  { key: "bar", label: "バー・ワイン", emoji: "🍸", category: "scene", keywords: "ばー カクテル ワインバー ビアガーデン パブ" },
+  { key: "fine_dining", label: "高級・記念日", emoji: "✨", category: "scene", keywords: "ファインダイニング ディナー デート 接待" },
+  { key: "buffet", label: "食べ放題", emoji: "🍴", category: "scene", keywords: "ビュッフェ バイキング 食べ放題" },
+  { key: "breakfast", label: "モーニング", emoji: "🥞", category: "scene", keywords: "朝食 ブランチ パンケーキ" },
+  { key: "family_fast", label: "ファミレス・軽食", emoji: "🍟", category: "scene", keywords: "ファミリーレストラン ファストフード フードコート" },
+  { key: "healthy", label: "ヘルシー・サラダ", emoji: "🥗", category: "scene", keywords: "さらだ ヴィーガン ベジタリアン アサイー スープ" },
 ];
 
 export const RADIUS_OPTIONS: { value: number; label: string }[] = [

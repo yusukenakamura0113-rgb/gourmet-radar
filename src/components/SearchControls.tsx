@@ -1,6 +1,7 @@
 "use client";
 
-import { DatabaseZap, Loader2, RefreshCw } from "lucide-react";
+import { useMemo } from "react";
+import { DatabaseZap, LayoutGrid, Loader2, RefreshCw } from "lucide-react";
 import {
   GENRE_OPTIONS,
   RADIUS_OPTIONS,
@@ -18,6 +19,7 @@ interface SearchControlsProps {
   onChangeRadius: (radius: number) => void;
   onChangeGenre: (genre: GenreKey) => void;
   onChangeRankPreference: (pref: RankPreference) => void;
+  onOpenGenrePicker: () => void;
   onSearch: () => void;
 }
 
@@ -31,9 +33,21 @@ export function SearchControls({
   onChangeRadius,
   onChangeGenre,
   onChangeRankPreference,
+  onOpenGenrePicker,
   onSearch,
 }: SearchControlsProps) {
   const isRefreshDisabled = isLoading || isRefreshCooldown;
+
+  // 横スクロールバーには人気ジャンル＋現在選択中のジャンルを常に表示
+  const visibleGenres = useMemo(() => {
+    const featured = GENRE_OPTIONS.filter((item) => item.featured);
+    const hasSelected = featured.some((item) => item.key === genre);
+    if (hasSelected) return featured;
+    const selectedOption = GENRE_OPTIONS.find((item) => item.key === genre);
+    if (!selectedOption) return featured;
+    // 「すべて」の直後に選択中ジャンルをピン留め表示
+    return [featured[0], selectedOption, ...featured.slice(1)];
+  }, [genre]);
 
   return (
     <section
@@ -41,9 +55,20 @@ export function SearchControls({
       className="border-b border-stone-200/80 bg-white"
     >
       <div className="mx-auto max-w-lg space-y-2.5 px-3.5 py-3">
-        {/* ジャンルチップ（横スクロール） */}
+        {/* ジャンルチップ（全ジャンルボタン + 横スクロール） */}
         <div className="no-scrollbar -mx-3.5 flex gap-1.5 overflow-x-auto px-3.5 pb-0.5">
-          {GENRE_OPTIONS.map((item) => {
+          <button
+            type="button"
+            disabled={isLoading}
+            onClick={onOpenGenrePicker}
+            aria-label="全ジャンルから選択"
+            className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full border border-brand-300 bg-brand-50 px-3 text-xs font-extrabold text-brand-800 transition hover:bg-brand-100 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <LayoutGrid className="h-3.5 w-3.5" />
+            <span>全{GENRE_OPTIONS.length}種</span>
+          </button>
+
+          {visibleGenres.map((item) => {
             const active = genre === item.key;
             return (
               <button

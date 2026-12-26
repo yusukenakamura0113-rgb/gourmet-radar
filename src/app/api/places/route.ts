@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateMockPlaces } from "@/lib/mock-places";
-import type {
-  GenreKey,
-  PlaceItem,
-  PlacesApiResponse,
-  PriceLevel,
-  RankPreference,
+import {
+  GENRE_OPTIONS,
+  type GenreKey,
+  type PlaceItem,
+  type PlacesApiResponse,
+  type PriceLevel,
+  type RankPreference,
 } from "@/lib/types";
 
 const GOOGLE_PLACES_NEARBY_URL =
@@ -21,46 +22,120 @@ export const runtime = "nodejs";
 const PLACES_FIELD_MASK =
   "places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount,places.priceLevel,places.currentOpeningHours.openNow,places.googleMapsUri,places.primaryTypeDisplayName";
 
+/**
+ * Google Places API (New) Table A Food & Drink 主カテゴリ定義（最大50件まで指定可能）
+ */
 const GENRE_INCLUDED_PRIMARY_TYPES: Record<GenreKey, string[]> = {
   all: [
     "restaurant",
+    "ramen_restaurant",
+    "noodle_shop",
+    "sushi_restaurant",
+    "japanese_izakaya_restaurant",
+    "yakitori_restaurant",
+    "yakiniku_restaurant",
+    "japanese_restaurant",
+    "tonkatsu_restaurant",
+    "seafood_restaurant",
+    "hot_pot_restaurant",
+    "italian_restaurant",
+    "pizza_restaurant",
+    "french_restaurant",
+    "western_restaurant",
+    "steak_house",
+    "hamburger_restaurant",
+    "spanish_restaurant",
+    "chinese_restaurant",
+    "korean_restaurant",
+    "japanese_curry_restaurant",
+    "indian_restaurant",
+    "thai_restaurant",
     "cafe",
     "coffee_shop",
-    "ramen_restaurant",
-    "sushi_restaurant",
-    "japanese_restaurant",
+    "bakery",
+    "dessert_shop",
     "bar",
+    "wine_bar",
     "pub",
-    "italian_restaurant",
-    "french_restaurant",
-    "steak_house",
-    "barbecue_restaurant",
   ],
   ramen: ["ramen_restaurant"],
-  cafe: ["cafe", "coffee_shop"],
-  izakaya: ["bar", "pub"],
-  japanese: ["japanese_restaurant"],
-  western: [
-    "italian_restaurant",
-    "french_restaurant",
-    "american_restaurant",
-    "hamburger_restaurant",
-    "steak_house",
-  ],
-  yakiniku: ["barbecue_restaurant", "steak_house", "korean_restaurant"],
+  noodle: ["noodle_shop", "chinese_noodle_restaurant"],
   sushi: ["sushi_restaurant"],
+  izakaya: ["japanese_izakaya_restaurant", "pub"],
+  yakitori: ["yakitori_restaurant"],
+  yakiniku: [
+    "yakiniku_restaurant",
+    "korean_barbecue_restaurant",
+    "barbecue_restaurant",
+  ],
+  japanese: ["japanese_restaurant"],
+  tonkatsu: ["tonkatsu_restaurant"],
+  seafood: ["seafood_restaurant", "oyster_bar_restaurant"],
+  hotpot: ["hot_pot_restaurant"],
+  italian: ["italian_restaurant"],
+  pizza: ["pizza_restaurant"],
+  french: ["french_restaurant"],
+  western: ["western_restaurant", "diner", "american_restaurant"],
+  steak: ["steak_house", "bar_and_grill"],
+  hamburger: ["hamburger_restaurant"],
+  spanish: ["spanish_restaurant", "tapas_restaurant", "mediterranean_restaurant"],
+  mexican: ["mexican_restaurant", "taco_restaurant", "burrito_restaurant"],
+  chinese: [
+    "chinese_restaurant",
+    "dumpling_restaurant",
+    "dim_sum_restaurant",
+    "cantonese_restaurant",
+    "taiwanese_restaurant",
+  ],
+  korean: ["korean_restaurant", "korean_barbecue_restaurant"],
+  curry: [
+    "japanese_curry_restaurant",
+    "indian_restaurant",
+    "north_indian_restaurant",
+    "south_indian_restaurant",
+    "sri_lankan_restaurant",
+  ],
+  ethnic: [
+    "thai_restaurant",
+    "vietnamese_restaurant",
+    "indonesian_restaurant",
+    "malaysian_restaurant",
+    "asian_restaurant",
+    "asian_fusion_restaurant",
+  ],
+  cafe: ["cafe", "coffee_shop", "coffee_roastery", "tea_house"],
+  bakery: ["bakery", "bagel_shop", "sandwich_shop"],
+  sweets: [
+    "dessert_shop",
+    "dessert_restaurant",
+    "cake_shop",
+    "pastry_shop",
+    "ice_cream_shop",
+    "donut_shop",
+    "chocolate_shop",
+  ],
+  bar: [
+    "bar",
+    "wine_bar",
+    "cocktail_bar",
+    "lounge_bar",
+    "sports_bar",
+    "beer_garden",
+  ],
+  fine_dining: ["fine_dining_restaurant"],
+  buffet: ["buffet_restaurant"],
+  breakfast: ["breakfast_restaurant", "brunch_restaurant"],
+  family_fast: ["family_restaurant", "fast_food_restaurant", "food_court"],
+  healthy: [
+    "salad_shop",
+    "vegan_restaurant",
+    "vegetarian_restaurant",
+    "acai_shop",
+    "soup_restaurant",
+  ],
 };
 
-const VALID_GENRES = new Set<GenreKey>([
-  "all",
-  "ramen",
-  "cafe",
-  "izakaya",
-  "japanese",
-  "western",
-  "yakiniku",
-  "sushi",
-]);
+const VALID_GENRES = new Set<GenreKey>(GENRE_OPTIONS.map((g) => g.key));
 
 interface GooglePlaceRaw {
   id?: string;

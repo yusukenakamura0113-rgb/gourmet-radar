@@ -135,6 +135,16 @@ const GENRE_INCLUDED_PRIMARY_TYPES: Record<GenreKey, string[]> = {
   ],
 };
 
+/**
+ * 「すべて」検索時にファストフード・ファミレスで20件枠が埋まらないよう除外する主カテゴリ
+ * （ユーザーが明示的に「ファミレス・軽食」ジャンルを選んだ場合は除外しない）
+ */
+const ALL_GENRE_EXCLUDED_PRIMARY_TYPES = [
+  "fast_food_restaurant",
+  "family_restaurant",
+  "food_court",
+];
+
 const VALID_GENRES = new Set<GenreKey>(GENRE_OPTIONS.map((g) => g.key));
 
 interface GooglePlaceRaw {
@@ -282,6 +292,26 @@ export async function GET(request: NextRequest) {
   }
 
   try {
+    const requestBody: Record<string, unknown> = {
+      includedPrimaryTypes: GENRE_INCLUDED_PRIMARY_TYPES[genre],
+      maxResultCount: 20,
+      languageCode: "ja",
+      rankPreference,
+      locationRestriction: {
+        circle: {
+          center: {
+            latitude: lat,
+            longitude: lng,
+          },
+          radius,
+        },
+      },
+    };
+
+    if (genre === "all") {
+      requestBody.excludedPrimaryTypes = ALL_GENRE_EXCLUDED_PRIMARY_TYPES;
+    }
+
     const upstreamResponse = await fetch(GOOGLE_PLACES_NEARBY_URL, {
       method: "POST",
       headers: {
@@ -289,21 +319,7 @@ export async function GET(request: NextRequest) {
         "X-Goog-Api-Key": apiKey,
         "X-Goog-FieldMask": PLACES_FIELD_MASK,
       },
-      body: JSON.stringify({
-        includedPrimaryTypes: GENRE_INCLUDED_PRIMARY_TYPES[genre],
-        maxResultCount: 20,
-        languageCode: "ja",
-        rankPreference,
-        locationRestriction: {
-          circle: {
-            center: {
-              latitude: lat,
-              longitude: lng,
-            },
-            radius,
-          },
-        },
-      }),
+      body: JSON.stringify(requestBody),
       cache: "no-store",
     });
 

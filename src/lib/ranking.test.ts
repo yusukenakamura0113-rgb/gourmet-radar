@@ -3,6 +3,8 @@ import {
   buildTabelogSearchUrl,
   calculateBayesianScore,
   calculateDistanceMeters,
+  calculateGourmetIndex,
+  calculateGourmetScore,
   calculateMeanRating,
   filterAndSortPlaces,
   formatDistance,
@@ -260,5 +262,74 @@ describe("filterAndSortPlaces", () => {
     });
 
     expect(result.items.map((p) => p.id)).toEqual(["many-solid", "very-many-good"]);
+  });
+
+  it("ranks strong independent restaurants above high-volume chain stores and supports excludeChains", () => {
+    const placesWithChain: PlaceItem[] = [
+      {
+        id: "chain-ramen",
+        name: "一蘭 渋谷店",
+        address: "東京都渋谷区神南1-22-7",
+        location: { lat: 35.661, lng: 139.701 },
+        rating: 4.4,
+        userRatingCount: 5400,
+        priceLevel: "PRICE_LEVEL_INEXPENSIVE",
+        openNow: true,
+        googleMapsUri: "https://maps.google.com/?cid=10",
+        primaryTypeDisplayName: "ラーメン屋",
+      },
+      {
+        id: "indie-ramen",
+        name: "中華そば 琥珀堂",
+        address: "東京都渋谷区道玄坂1-14-8",
+        location: { lat: 35.659, lng: 139.702 },
+        rating: 4.5,
+        userRatingCount: 140,
+        priceLevel: "PRICE_LEVEL_INEXPENSIVE",
+        openNow: true,
+        googleMapsUri: "https://maps.google.com/?cid=11",
+        primaryTypeDisplayName: "ラーメン屋",
+      },
+    ];
+
+    const withChains = filterAndSortPlaces(placesWithChain, SHIBUYA_STATION, {
+      sortBy: "bayesian",
+      openNowOnly: false,
+      excludeChains: false,
+      minReviewCount: 0,
+    });
+    expect(withChains.items[0].id).toBe("indie-ramen");
+    expect(withChains.items[1].isChain).toBe(true);
+    expect(withChains.items[0].gourmetIndex).toBeGreaterThan(
+      withChains.items[1].gourmetIndex
+    );
+
+    const withoutChains = filterAndSortPlaces(placesWithChain, SHIBUYA_STATION, {
+      sortBy: "bayesian",
+      openNowOnly: false,
+      excludeChains: true,
+      minReviewCount: 0,
+    });
+    expect(withoutChains.items.map((p) => p.id)).toEqual(["indie-ramen"]);
+    expect(withoutChains.excludedChainCount).toBe(1);
+  });
+});
+
+describe("Tabelog-style gourmet scoring", () => {
+  it("caps excessive review volume advantage via logarithmic compression", () => {
+    const indie = calculateGourmetScore(4.5, 160, 4.1, { isChain: false });
+    const hugeChain = calculateGourmetScore(4.4, 6000, 4.1, { isChain: true });
+    expect(indie).toBeGreaterThan(hugeChain);
+  });
+
+  it("maps gourmet scores into a realistic Tabelog-like 3.00-4.20 scale", () => {
+    const ordinary = calculateGourmetIndex(3.75, 120);
+    const great = calculateGourmetIndex(4.5, 200);
+    const lowReviewHigh = calculateGourmetIndex(4.65, 5);
+    expect(ordinary).toBeGreaterThanOrEqual(3.0);
+    expect(ordinary).toBeLessThan(3.25);
+    expect(great).toBeGreaterThanOrEqual(3.5);
+    expect(great).toBeLessThan(3.85);
+    expect(lowReviewHigh).toBeLessThan(great);
   });
 });

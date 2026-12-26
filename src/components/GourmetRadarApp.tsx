@@ -85,6 +85,7 @@ export function GourmetRadarApp() {
   // クライアント側フィルタ＆並び替え（API再通信なし）
   const [sortBy, setSortBy] = useState<SortOption>("bayesian");
   const [openNowOnly, setOpenNowOnly] = useState<boolean>(false);
+  const [excludeChains, setExcludeChains] = useState<boolean>(true);
   const [minReviewCount, setMinReviewCount] = useState<MinReviewCount>(0);
 
   // 取得結果・キャッシュ・連続タップ防止状態
@@ -387,18 +388,28 @@ export function GourmetRadarApp() {
     setLocationGuidance(null);
   }, []);
 
-  // クライアント側フィルタ＆ベイズ平均ランキング（API再通信なし）
+  // ファミレス・軽食ジャンルを明示選択した場合は自動でチェーン除外をOFFにする
+  const handleSelectGenre = useCallback((nextGenre: GenreKey) => {
+    setGenre(nextGenre);
+    if (nextGenre === "family_fast") {
+      setExcludeChains(false);
+    }
+  }, []);
+
+  // クライアント側フィルタ＆食べログ風グルメランキング（API再通信なし）
   const rankedResult = useMemo(
     () =>
       filterAndSortPlaces(rawPlaces, coords, {
         sortBy,
         openNowOnly,
+        excludeChains,
         minReviewCount,
       }),
-    [rawPlaces, coords, sortBy, openNowOnly, minReviewCount]
+    [rawPlaces, coords, sortBy, openNowOnly, excludeChains, minReviewCount]
   );
 
-  const hasActiveClientFilters = openNowOnly || minReviewCount > 0;
+  const hasActiveClientFilters =
+    openNowOnly || excludeChains || minReviewCount > 0;
 
   return (
     <div className="min-h-dvh pb-12">
@@ -423,7 +434,7 @@ export function GourmetRadarApp() {
         isOpen={genrePickerOpen}
         selectedGenre={genre}
         onClose={() => setGenrePickerOpen(false)}
-        onSelectGenre={setGenre}
+        onSelectGenre={handleSelectGenre}
       />
 
       <SearchControls
@@ -434,7 +445,7 @@ export function GourmetRadarApp() {
         isRefreshCooldown={isRefreshCooldown}
         servedFromCache={servedFromCache}
         onChangeRadius={setRadius}
-        onChangeGenre={setGenre}
+        onChangeGenre={handleSelectGenre}
         onChangeRankPreference={setRankPreference}
         onOpenGenrePicker={() => setGenrePickerOpen(true)}
         onSearch={handleForceRefresh}
@@ -557,12 +568,15 @@ export function GourmetRadarApp() {
       <FilterSortBar
         sortBy={sortBy}
         openNowOnly={openNowOnly}
+        excludeChains={excludeChains}
+        excludedChainCount={rankedResult.excludedChainCount}
         minReviewCount={minReviewCount}
         shownCount={rankedResult.items.length}
         totalCount={rankedResult.totalCount}
         meanRating={rankedResult.meanRating}
         onChangeSortBy={setSortBy}
         onToggleOpenNowOnly={() => setOpenNowOnly((prev) => !prev)}
+        onToggleExcludeChains={() => setExcludeChains((prev) => !prev)}
         onChangeMinReviewCount={setMinReviewCount}
       />
 
@@ -605,7 +619,7 @@ export function GourmetRadarApp() {
             </p>
             <p className="mt-1 text-xs text-stone-500">
               {hasActiveClientFilters
-                ? "絞り込み条件（営業中・最低口コミ件数）を緩めると表示される場合があります。"
+                ? "絞り込み条件（営業中・チェーン除く・最低口コミ件数）を緩めると表示される場合があります。"
                 : "検索半径を広げるか、ジャンルを「すべて」に変更してみてください。"}
             </p>
             {hasActiveClientFilters && (
@@ -613,12 +627,13 @@ export function GourmetRadarApp() {
                 type="button"
                 onClick={() => {
                   setOpenNowOnly(false);
+                  setExcludeChains(false);
                   setMinReviewCount(0);
                 }}
                 className="mt-4 inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-xs font-bold text-white shadow-sm transition hover:bg-brand-700"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                絞り込みをリセット
+                絞り込みをリセット（チェーン店も含める）
               </button>
             )}
           </div>

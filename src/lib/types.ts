@@ -74,6 +74,9 @@ export interface PlaceItem {
 
 export interface RankedPlace extends PlaceItem {
   bayesianScore: number;
+  gourmetScore: number;
+  gourmetIndex: number;
+  isChain: boolean;
   distanceMeters: number;
 }
 

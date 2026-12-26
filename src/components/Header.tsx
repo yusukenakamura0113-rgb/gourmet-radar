@@ -1,15 +1,12 @@
 "use client";
 
-import { useState } from "react";
 import {
   ChevronDown,
   Compass,
   Loader2,
   MapPin,
   Navigation,
-  X,
 } from "lucide-react";
-import { PRESET_AREAS, type PresetArea } from "@/lib/types";
 
 interface HeaderProps {
   areaLabel: string;
@@ -17,7 +14,7 @@ interface HeaderProps {
   isLocating: boolean;
   mode: "live" | "mock" | null;
   onRequestLocation: () => void;
-  onSelectPresetArea: (area: PresetArea) => void;
+  onOpenStationPicker: () => void;
 }
 
 export function Header({
@@ -26,10 +23,8 @@ export function Header({
   isLocating,
   mode,
   onRequestLocation,
-  onSelectPresetArea,
+  onOpenStationPicker,
 }: HeaderProps) {
-  const [areaMenuOpen, setAreaMenuOpen] = useState(false);
-
   return (
     <header className="sticky top-0 z-30 border-b border-stone-200/90 bg-white/95 backdrop-blur-md">
       <div className="mx-auto max-w-lg px-3.5 py-2.5">
@@ -56,14 +51,11 @@ export function Header({
             </div>
           </div>
 
-          {/* 現在地取得 & 手動エリア切替 */}
+          {/* 現在地取得 & 全国駅検索モーダル起動 */}
           <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
-              onClick={() => {
-                setAreaMenuOpen(false);
-                onRequestLocation();
-              }}
+              onClick={onRequestLocation}
               disabled={isLocating}
               aria-label="現在地を取得"
               className={`inline-flex h-9 items-center gap-1 rounded-full px-3 text-xs font-bold transition active:scale-95 ${
@@ -82,65 +74,16 @@ export function Header({
 
             <button
               type="button"
-              onClick={() => setAreaMenuOpen((prev) => !prev)}
-              aria-expanded={areaMenuOpen}
-              aria-label="エリアを手動切替"
-              className="inline-flex h-9 max-w-[126px] items-center gap-1 rounded-full border border-stone-200 bg-stone-50 px-2.5 text-xs font-semibold text-stone-700 transition hover:bg-stone-100 active:scale-95"
+              onClick={onOpenStationPicker}
+              aria-label="全国の駅から選択"
+              className="inline-flex h-9 max-w-[140px] items-center gap-1 rounded-full border border-stone-200 bg-stone-50 px-2.5 text-xs font-semibold text-stone-700 transition hover:bg-stone-100 active:scale-95"
             >
               <MapPin className="h-3.5 w-3.5 shrink-0 text-brand-600" />
               <span className="truncate">{areaLabel}</span>
-              <ChevronDown
-                className={`h-3.5 w-3.5 shrink-0 text-stone-400 transition-transform ${
-                  areaMenuOpen ? "rotate-180" : ""
-                }`}
-              />
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-stone-400" />
             </button>
           </div>
         </div>
-
-        {/* 手動エリア切替パネル */}
-        {areaMenuOpen && (
-          <div className="mt-2.5 rounded-2xl border border-stone-200 bg-stone-50/90 p-3 shadow-sm">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-xs font-bold text-stone-700">
-                エリアを手動で選択（GPS不可時のフォールバック）
-              </span>
-              <button
-                type="button"
-                onClick={() => setAreaMenuOpen(false)}
-                aria-label="エリア選択を閉じる"
-                className="rounded-full p-1 text-stone-400 hover:bg-stone-200/70 hover:text-stone-600"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              {PRESET_AREAS.map((area) => {
-                const selected = !isUsingGps && areaLabel === area.label;
-                return (
-                  <button
-                    key={area.id}
-                    type="button"
-                    onClick={() => {
-                      onSelectPresetArea(area);
-                      setAreaMenuOpen(false);
-                    }}
-                    className={`flex flex-col items-start rounded-xl border px-3 py-2 text-left transition active:scale-[0.98] ${
-                      selected
-                        ? "border-brand-500 bg-brand-50 text-brand-900"
-                        : "border-stone-200 bg-white text-stone-800 hover:border-stone-300"
-                    }`}
-                  >
-                    <span className="text-xs font-bold">{area.label}</span>
-                    <span className="text-[10px] text-stone-500">
-                      {area.sublabel}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
       </div>
     </header>
   );

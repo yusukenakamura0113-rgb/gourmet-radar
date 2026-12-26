@@ -14,6 +14,7 @@ import { FilterSortBar } from "@/components/FilterSortBar";
 import { Header } from "@/components/Header";
 import { PlaceCard } from "@/components/PlaceCard";
 import { SearchControls } from "@/components/SearchControls";
+import { StationPickerModal } from "@/components/StationPickerModal";
 import { filterAndSortPlaces } from "@/lib/ranking";
 import {
   getCachedSearchResult,
@@ -93,10 +94,11 @@ export function GourmetRadarApp() {
   const [isRefreshCooldown, setIsRefreshCooldown] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // モックモード案内UIの開閉
+  // モックモード案内UI・全国駅選択モーダルの開閉
   const [mockBannerDismissed, setMockBannerDismissed] =
     useState<boolean>(false);
   const [mockGuideExpanded, setMockGuideExpanded] = useState<boolean>(false);
+  const [stationPickerOpen, setStationPickerOpen] = useState<boolean>(false);
 
   const abortRef = useRef<AbortController | null>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -404,7 +406,15 @@ export function GourmetRadarApp() {
         isLocating={isLocating}
         mode={mode}
         onRequestLocation={handleRequestLocation}
-        onSelectPresetArea={handleSelectPresetArea}
+        onOpenStationPicker={() => setStationPickerOpen(true)}
+      />
+
+      <StationPickerModal
+        isOpen={stationPickerOpen}
+        currentAreaLabel={areaLabel}
+        isUsingGps={isUsingGps}
+        onClose={() => setStationPickerOpen(false)}
+        onSelectArea={handleSelectPresetArea}
       />
 
       <SearchControls
@@ -522,6 +532,13 @@ export function GourmetRadarApp() {
                   {area.label}
                 </button>
               ))}
+              <button
+                type="button"
+                onClick={() => setStationPickerOpen(true)}
+                className="rounded-full bg-stone-900 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-stone-800 active:scale-95"
+              >
+                全国の駅から検索…
+              </button>
             </div>
           </div>
         )}

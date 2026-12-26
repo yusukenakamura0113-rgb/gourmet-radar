@@ -1,0 +1,27 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    background-color: #f7f6f2;
+    color: #1c1917;
+  }
+
+  body {
+    background-color: #f7f6f2;
+    color: #1c1917;
+    overscroll-behavior-y: contain;
+  }
+}
+
+/* 横スクロールチップ用のスクロールバー非表示ユーティリティ */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

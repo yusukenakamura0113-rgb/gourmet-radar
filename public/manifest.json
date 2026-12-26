@@ -1,0 +1,33 @@
+{
+  "name": "GourmetRadar - 周辺飲食店ランキング",
+  "short_name": "GourmetRadar",
+  "description": "スマホの現在地から周囲の飲食店を検索し、評価と口コミ件数の信頼度順（ベイズ平均）で一覧表示するグルメ検索PWAアプリ",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f7f6f2",
+  "theme_color": "#d45d03",
+  "lang": "ja",
+  "categories": ["food", "navigation", "lifestyle"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

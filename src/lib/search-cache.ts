@@ -6,8 +6,8 @@ import type {
 } from "./types";
 
 export const SEARCH_CACHE_TTL_MS = 5 * 60 * 1000; // 5分
-const SEARCH_CACHE_PREFIX = "gourmet-radar:search:v1:";
-const LAST_STATE_STORAGE_KEY = "gourmet-radar:last-state:v1";
+const SEARCH_CACHE_PREFIX = "gourmet-radar:search:v2:";
+const LAST_STATE_STORAGE_KEY = "gourmet-radar:last-state:v2";
 
 export interface StorageLike {
   getItem(key: string): string | null;

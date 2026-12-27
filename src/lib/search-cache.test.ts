@@ -34,6 +34,7 @@ function createMemoryStorage(): StorageLike {
 
 const SAMPLE_RESPONSE: PlacesApiResponse = {
   mode: "mock",
+  extendedFieldsEnabled: true,
   places: [],
   fetchedAt: "2026-12-24T00:00:00.000Z",
   query: {

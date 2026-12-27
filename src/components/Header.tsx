@@ -46,7 +46,7 @@ export function Header({
                 )}
               </div>
               <p className="truncate text-[10px] font-medium text-stone-500">
-                ベイズ平均・信頼度グルメ検索
+                v2 Koharu Edition・信頼度グルメ検索
               </p>
             </div>
           </div>

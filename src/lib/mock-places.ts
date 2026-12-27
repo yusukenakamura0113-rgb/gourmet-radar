@@ -1,5 +1,12 @@
 import { calculateDistanceMeters } from "./ranking";
-import type { GenreKey, PlaceItem, PriceLevel, RankPreference } from "./types";
+import type {
+  GenreKey,
+  ParkingInfo,
+  PaymentInfo,
+  PlaceItem,
+  PriceLevel,
+  RankPreference,
+} from "./types";
 
 interface MockRestaurantSeed {
   id: string;
@@ -12,7 +19,12 @@ interface MockRestaurantSeed {
   rating: number;
   userRatingCount: number;
   priceLevel: PriceLevel;
-  openNow: boolean | null;
+  /** null: 不明, false: 閉店/中休み, number: 現在から閉店までの残り分数, "24h": 24時間 */
+  openState: null | false | number | "24h";
+  payment: PaymentInfo | null;
+  parking: ParkingInfo | null;
+  goodForChildren: boolean | null;
+  reservable: boolean | null;
 }
 
 const MOCK_SEEDS: MockRestaurantSeed[] = [
@@ -27,7 +39,11 @@ const MOCK_SEEDS: MockRestaurantSeed[] = [
     rating: 4.5,
     userRatingCount: 682,
     priceLevel: "PRICE_LEVEL_INEXPENSIVE",
-    openNow: true,
+    openState: 25, // まもなく中休み（残り25分）
+    payment: { cashOnly: true, acceptsCreditCards: false, acceptsNfc: false },
+    parking: { hasParking: false, freeParking: false, paidParking: false },
+    goodForChildren: false,
+    reservable: false,
   },
   {
     id: "mock-sushi-01",
@@ -40,7 +56,11 @@ const MOCK_SEEDS: MockRestaurantSeed[] = [
     rating: 4.7,
     userRatingCount: 248,
     priceLevel: "PRICE_LEVEL_VERY_EXPENSIVE",
-    openNow: true,
+    openState: 180,
+    payment: { cashOnly: false, acceptsCreditCards: true, acceptsNfc: true },
+    parking: { hasParking: false, freeParking: false, paidParking: false },
+    goodForChildren: false,
+    reservable: true,
   },
   {
     id: "mock-cafe-01",
@@ -53,7 +73,11 @@ const MOCK_SEEDS: MockRestaurantSeed[] = [
     rating: 4.4,
     userRatingCount: 514,
     priceLevel: "PRICE_LEVEL_INEXPENSIVE",
-    openNow: true,
+    openState: 240,
+    payment: { cashOnly: false, acceptsCreditCards: true, acceptsNfc: true },
+    parking: { hasParking: false, freeParking: false, paidParking: false },
+    goodForChildren: true,
+    reservable: false,
   },
   {
     id: "mock-yakiniku-01",
@@ -66,7 +90,11 @@ const MOCK_SEEDS: MockRestaurantSeed[] = [
     rating: 4.6,
     userRatingCount: 390,
     priceLevel: "PRICE_LEVEL_EXPENSIVE",
-    openNow: true,
+    openState: 210,
+    payment: { cashOnly: false, acceptsCreditCards: true, acceptsNfc: true },
+    parking: { hasParking: true, freeParking: true, paidParking: false }, // 駐車場あり＋子連れOK＋予約可
+    goodForChildren: true,
+    reservable: true,
   },
   {
     id: "mock-western-01",
@@ -77,9 +105,13 @@ const MOCK_SEEDS: MockRestaurantSeed[] = [
     northMeters: -240,
     eastMeters: -120,
     rating: 4.9,
-    userRatingCount: 6,
+    userRatingCount: 6, // ★4.9だが口コミ6件（件数少なめ注意）
     priceLevel: "PRICE_LEVEL_EXPENSIVE",
-    openNow: true,
+    openState: 150,
+    payment: { cashOnly: false, acceptsCreditCards: true, acceptsNfc: false },
+    parking: { hasParking: false, freeParking: false, paidParking: false },
+    goodForChildren: false,
+    reservable: true,
   },
   {
     id: "mock-izakaya-01",
@@ -92,7 +124,11 @@ const MOCK_SEEDS: MockRestaurantSeed[] = [
     rating: 4.3,
     userRatingCount: 924,
     priceLevel: "PRICE_LEVEL_MODERATE",
-    openNow: true,
+    openState: 195,
+    payment: { cashOnly: true, acceptsCreditCards: false, acceptsNfc: false }, // 現金のみ＋駐車場あり
+    parking: { hasParking: true, freeParking: false, paidParking: true },
+    goodForChildren: false,
+    reservable: true,
   },
   {
     id: "mock-japanese-01",
@@ -105,20 +141,28 @@ const MOCK_SEEDS: MockRestaurantSeed[] = [
     rating: 4.5,
     userRatingCount: 165,
     priceLevel: "PRICE_LEVEL_EXPENSIVE",
-    openNow: false,
+    openState: false, // 中休み・営業時間外
+    payment: { cashOnly: false, acceptsCreditCards: true, acceptsNfc: false },
+    parking: { hasParking: true, freeParking: true, paidParking: false },
+    goodForChildren: true,
+    reservable: true,
   },
   {
-    id: "mock-ramen-02",
-    name: "濃厚鶏白湯 麺処 はやぶさ",
-    genres: ["ramen", "chinese"],
-    primaryTypeDisplayName: "ラーメン店",
+    id: "mock-noodle-02",
+    name: "手打ちうどん 讃岐屋 源",
+    genres: ["noodle", "japanese", "tonkatsu"],
+    primaryTypeDisplayName: "うどん店",
     streetSuffix: "3-11-5",
     northMeters: 420,
     eastMeters: 310,
-    rating: 4.2,
+    rating: 4.4,
     userRatingCount: 318,
     priceLevel: "PRICE_LEVEL_INEXPENSIVE",
-    openNow: true,
+    openState: 15, // まもなくL.O.（残り15分）＋現金のみ＋駐車場あり
+    payment: { cashOnly: true, acceptsCreditCards: false, acceptsNfc: false },
+    parking: { hasParking: true, freeParking: true, paidParking: false },
+    goodForChildren: true,
+    reservable: false,
   },
   {
     id: "mock-western-02",
@@ -131,20 +175,28 @@ const MOCK_SEEDS: MockRestaurantSeed[] = [
     rating: 4.4,
     userRatingCount: 276,
     priceLevel: "PRICE_LEVEL_MODERATE",
-    openNow: true,
+    openState: 160,
+    payment: { cashOnly: false, acceptsCreditCards: true, acceptsNfc: true },
+    parking: { hasParking: true, freeParking: false, paidParking: true }, // 子連れOK＋駐車場あり＋予約可
+    goodForChildren: true,
+    reservable: true,
   },
   {
-    id: "mock-izakaya-02",
-    name: "備長炭やきとり 鳥政",
-    genres: ["izakaya", "yakitori"],
-    primaryTypeDisplayName: "焼鳥・居酒屋",
-    streetSuffix: "2-4-11 路地裏1F",
-    northMeters: -520,
-    eastMeters: -280,
+    id: "mock-chain-01",
+    name: "一蘭 駅前センター店",
+    genres: ["ramen", "noodle"],
+    primaryTypeDisplayName: "ラーメン店",
+    streetSuffix: "2-4-11 センタービルB1F",
+    northMeters: -220,
+    eastMeters: -190,
     rating: 4.4,
-    userRatingCount: 84,
-    priceLevel: "PRICE_LEVEL_MODERATE",
-    openNow: false,
+    userRatingCount: 5412, // 全国チェーン店パターン1
+    priceLevel: "PRICE_LEVEL_INEXPENSIVE",
+    openState: "24h",
+    payment: { cashOnly: false, acceptsCreditCards: true, acceptsNfc: true },
+    parking: { hasParking: false, freeParking: false, paidParking: false },
+    goodForChildren: false,
+    reservable: false,
   },
   {
     id: "mock-japanese-02",
@@ -157,7 +209,11 @@ const MOCK_SEEDS: MockRestaurantSeed[] = [
     rating: 4.3,
     userRatingCount: 142,
     priceLevel: "PRICE_LEVEL_MODERATE",
-    openNow: true,
+    openState: 120,
+    payment: { cashOnly: false, acceptsCreditCards: true, acceptsNfc: false },
+    parking: { hasParking: true, freeParking: true, paidParking: false },
+    goodForChildren: true,
+    reservable: true,
   },
   {
     id: "mock-cafe-02",
@@ -167,60 +223,76 @@ const MOCK_SEEDS: MockRestaurantSeed[] = [
     streetSuffix: "1-21-3 2F",
     northMeters: -65,
     eastMeters: 175,
-    rating: 4.1,
-    userRatingCount: 53,
+    rating: 4.2,
+    userRatingCount: 85,
     priceLevel: "PRICE_LEVEL_INEXPENSIVE",
-    openNow: true,
+    openState: 185,
+    payment: { cashOnly: false, acceptsCreditCards: true, acceptsNfc: true },
+    parking: { hasParking: false, freeParking: false, paidParking: false },
+    goodForChildren: false,
+    reservable: false,
   },
   {
-    id: "mock-yakiniku-02",
-    name: "クラフトバーガー＆グリル まるたけ",
-    genres: ["hamburger", "steak", "mexican", "family_fast", "buffet"],
-    primaryTypeDisplayName: "ハンバーガー・グリル",
-    streetSuffix: "2-15-8",
-    northMeters: 730,
-    eastMeters: 380,
-    rating: 4.0,
-    userRatingCount: 215,
-    priceLevel: "PRICE_LEVEL_MODERATE",
-    openNow: true,
+    id: "mock-chain-02",
+    name: "サイゼリヤ 駅前テラス店",
+    genres: ["italian", "western", "family_fast", "buffet"],
+    primaryTypeDisplayName: "ファミリー レストラン",
+    streetSuffix: "2-15-8 テラス2F",
+    northMeters: 520,
+    eastMeters: 280,
+    rating: 3.9,
+    userRatingCount: 1820, // 全国チェーン店パターン2
+    priceLevel: "PRICE_LEVEL_INEXPENSIVE",
+    openState: 300,
+    payment: { cashOnly: false, acceptsCreditCards: true, acceptsNfc: true },
+    parking: { hasParking: true, freeParking: true, paidParking: false },
+    goodForChildren: true,
+    reservable: false,
   },
   {
     id: "mock-sushi-02",
     name: "立ち食い鮨 江戸前 銀鱗",
-    genres: ["sushi", "seafood"],
+    genres: ["sushi", "seafood", "yakitori"],
     primaryTypeDisplayName: "立ち食い寿司",
     streetSuffix: "1-3-6 駅北口ガード下",
-    northMeters: 210,
-    eastMeters: 150,
-    rating: 4.2,
-    userRatingCount: 47,
-    priceLevel: "PRICE_LEVEL_MODERATE",
-    openNow: true,
+    northMeters: 195,
+    eastMeters: 120,
+    rating: 4.3,
+    userRatingCount: 96,
+    priceLevel: "PRICE_LEVEL_INEXPENSIVE",
+    openState: 140,
+    payment: { cashOnly: true, acceptsCreditCards: false, acceptsNfc: false },
+    parking: { hasParking: false, freeParking: false, paidParking: false },
+    goodForChildren: false,
+    reservable: false,
   },
   {
     id: "mock-ramen-03",
     name: "煮干し中華そば 潮騒",
-    genres: ["ramen", "chinese"],
+    genres: ["ramen", "chinese", "hamburger", "mexican"],
     primaryTypeDisplayName: "ラーメン店",
     streetSuffix: "4-1-9",
-    northMeters: -780,
-    eastMeters: 430,
+    northMeters: -710,
+    eastMeters: 390,
     rating: 4.6,
-    userRatingCount: 19,
+    userRatingCount: 42,
     priceLevel: "PRICE_LEVEL_INEXPENSIVE",
-    openNow: null,
+    openState: null, // 営業時間不明＋設備未取得
+    payment: null,
+    parking: null,
+    goodForChildren: null,
+    reservable: null,
   },
 ];
 
 function resolveAreaPrefix(lat: number, lng: number): string {
   const presets = [
-    { lat: 35.658034, lng: 139.701636, prefix: "東京都渋谷区道玄坂" },
-    { lat: 35.689592, lng: 139.700413, prefix: "東京都新宿区西新宿" },
-    { lat: 35.681236, lng: 139.767125, prefix: "東京都千代田区丸の内" },
-    { lat: 34.702485, lng: 135.495951, prefix: "大阪府大阪市北区梅田" },
-    { lat: 33.590184, lng: 130.420685, prefix: "福岡県福岡市博多区博多駅前" },
-    { lat: 43.068661, lng: 141.350755, prefix: "北海道札幌市北区北6条西" },
+    { lat: 35.65898, lng: 139.70165, prefix: "東京都渋谷区道玄坂" },
+    { lat: 35.6898, lng: 139.69993, prefix: "東京都新宿区西新宿" },
+    { lat: 35.67949, lng: 139.76598, prefix: "東京都千代田区丸の内" },
+    { lat: 34.70313, lng: 135.49768, prefix: "大阪府大阪市北区梅田" },
+    { lat: 33.58975, lng: 130.42055, prefix: "福岡県福岡市博多区博多駅前" },
+    { lat: 43.06837, lng: 141.34999, prefix: "北海道札幌市北区北6条西" },
   ];
 
   for (const preset of presets) {
@@ -231,14 +303,64 @@ function resolveAreaPrefix(lat: number, lng: number): string {
   return "現在地エリア 中央通り";
 }
 
+function buildMockOpeningHours(
+  openState: MockRestaurantSeed["openState"],
+  now: Date
+): {
+  openNow: boolean | null;
+  openingHours: PlaceItem["openingHours"];
+} {
+  if (openState === null) {
+    return { openNow: null, openingHours: null };
+  }
+  if (openState === false) {
+    return {
+      openNow: false,
+      openingHours: { openNow: false, nextCloseTime: null, periods: [] },
+    };
+  }
+  if (openState === "24h") {
+    return {
+      openNow: true,
+      openingHours: {
+        openNow: true,
+        nextCloseTime: null,
+        periods: [{ open: { day: 0, hour: 0, minute: 0 } }],
+      },
+    };
+  }
+  // openState: number (minutes until close)
+  const nextCloseTime = new Date(
+    now.getTime() + openState * 60_000
+  ).toISOString();
+  return {
+    openNow: true,
+    openingHours: {
+      openNow: true,
+      nextCloseTime,
+      periods: [],
+    },
+  };
+}
+
 export function generateMockPlaces(params: {
   lat: number;
   lng: number;
   radius: number;
   genre: GenreKey;
   rankPreference: RankPreference;
+  extendedFieldsEnabled?: boolean;
+  now?: Date;
 }): PlaceItem[] {
-  const { lat, lng, radius, genre, rankPreference } = params;
+  const {
+    lat,
+    lng,
+    radius,
+    genre,
+    rankPreference,
+    extendedFieldsEnabled = true,
+    now = new Date(),
+  } = params;
   const areaPrefix = resolveAreaPrefix(lat, lng);
   const metersPerDegLat = 111_320;
   const metersPerDegLng =
@@ -248,10 +370,18 @@ export function generateMockPlaces(params: {
     genre === "all" ? true : seed.genres.includes(genre)
   )
     .map((seed) => {
-      const placeLat = Number((lat + seed.northMeters / metersPerDegLat).toFixed(6));
-      const placeLng = Number((lng + seed.eastMeters / metersPerDegLng).toFixed(6));
+      const placeLat = Number(
+        (lat + seed.northMeters / metersPerDegLat).toFixed(6)
+      );
+      const placeLng = Number(
+        (lng + seed.eastMeters / metersPerDegLng).toFixed(6)
+      );
       const address = `${areaPrefix}${seed.streetSuffix}`;
       const distance = calculateDistanceMeters(lat, lng, placeLat, placeLng);
+      const { openNow, openingHours } = buildMockOpeningHours(
+        seed.openState,
+        now
+      );
 
       const item: PlaceItem = {
         id: seed.id,
@@ -261,7 +391,12 @@ export function generateMockPlaces(params: {
         rating: seed.rating,
         userRatingCount: seed.userRatingCount,
         priceLevel: seed.priceLevel,
-        openNow: seed.openNow,
+        openNow,
+        openingHours,
+        payment: extendedFieldsEnabled ? seed.payment : null,
+        parking: extendedFieldsEnabled ? seed.parking : null,
+        goodForChildren: extendedFieldsEnabled ? seed.goodForChildren : null,
+        reservable: extendedFieldsEnabled ? seed.reservable : null,
         googleMapsUri: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
           `${seed.name} ${address}`
         )}`,

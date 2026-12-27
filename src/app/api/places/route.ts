@@ -3,6 +3,10 @@ import { generateMockPlaces } from "@/lib/mock-places";
 import {
   GENRE_OPTIONS,
   type GenreKey,
+  type OpeningHoursInfo,
+  type OpeningHoursPeriod,
+  type ParkingInfo,
+  type PaymentInfo,
   type PlaceItem,
   type PlacesApiResponse,
   type PriceLevel,
@@ -16,11 +20,17 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /**
- * Google Places API (New) フィールドマスク（厳密限定）
- * Place Details の追加呼び出しや reviews の取得は禁止。
+ * 基本 X-Goog-FieldMask (Enterprise SKU)
+ * Place Details 個別追加呼び出しや places.reviews 取得は禁止。
  */
-const PLACES_FIELD_MASK =
-  "places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount,places.priceLevel,places.currentOpeningHours.openNow,places.googleMapsUri,places.primaryTypeDisplayName";
+const BASE_PLACES_FIELD_MASK =
+  "places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount,places.priceLevel,places.currentOpeningHours,places.googleMapsUri,places.primaryTypeDisplayName";
+
+/**
+ * 拡張 X-Goog-FieldMask (Atmosphere SKU: ENABLE_EXTENDED_FIELDS=true 時に結合)
+ */
+const EXTENDED_PLACES_FIELD_MASK =
+  "places.paymentOptions,places.parkingOptions,places.goodForChildren,places.reservable";
 
 /**
  * Google Places API (New) Table A Food & Drink 主カテゴリ定義（最大50件まで指定可能）
@@ -137,7 +147,6 @@ const GENRE_INCLUDED_PRIMARY_TYPES: Record<GenreKey, string[]> = {
 
 /**
  * 「すべて」検索時にファストフード・ファミレスで20件枠が埋まらないよう除外する主カテゴリ
- * （ユーザーが明示的に「ファミレス・軽食」ジャンルを選んだ場合は除外しない）
  */
 const ALL_GENRE_EXCLUDED_PRIMARY_TYPES = [
   "fast_food_restaurant",
@@ -147,6 +156,34 @@ const ALL_GENRE_EXCLUDED_PRIMARY_TYPES = [
 
 const VALID_GENRES = new Set<GenreKey>(GENRE_OPTIONS.map((g) => g.key));
 
+interface GoogleOpeningPointRaw {
+  day?: number;
+  hour?: number;
+  minute?: number;
+}
+
+interface GoogleOpeningPeriodRaw {
+  open?: GoogleOpeningPointRaw;
+  close?: GoogleOpeningPointRaw;
+}
+
+interface GooglePaymentOptionsRaw {
+  acceptsCreditCards?: boolean;
+  acceptsDebitCards?: boolean;
+  acceptsCashOnly?: boolean;
+  acceptsNfc?: boolean;
+}
+
+interface GoogleParkingOptionsRaw {
+  freeParkingLot?: boolean;
+  paidParkingLot?: boolean;
+  freeStreetParking?: boolean;
+  paidStreetParking?: boolean;
+  valetParking?: boolean;
+  freeGarageParking?: boolean;
+  paidGarageParking?: boolean;
+}
+
 interface GooglePlaceRaw {
   id?: string;
   displayName?: { text?: string; languageCode?: string };
@@ -155,7 +192,15 @@ interface GooglePlaceRaw {
   rating?: number;
   userRatingCount?: number;
   priceLevel?: PriceLevel;
-  currentOpeningHours?: { openNow?: boolean };
+  currentOpeningHours?: {
+    openNow?: boolean;
+    nextCloseTime?: string;
+    periods?: GoogleOpeningPeriodRaw[];
+  };
+  paymentOptions?: GooglePaymentOptionsRaw;
+  parkingOptions?: GoogleParkingOptionsRaw;
+  goodForChildren?: boolean;
+  reservable?: boolean;
   googleMapsUri?: string;
   primaryTypeDisplayName?: { text?: string; languageCode?: string };
 }
@@ -170,7 +215,118 @@ function parseNumber(value: string | null): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function normalizeGooglePlace(raw: GooglePlaceRaw): PlaceItem | null {
+function isExtendedFieldsEnabled(): boolean {
+  const raw = process.env.ENABLE_EXTENDED_FIELDS?.trim().toLowerCase();
+  if (!raw) return true; // デフォルトは "true"
+  return raw !== "false" && raw !== "0" && raw !== "off";
+}
+
+function normalizeOpeningHours(
+  raw: GooglePlaceRaw["currentOpeningHours"]
+): OpeningHoursInfo | null {
+  if (!raw) return null;
+
+  const periods: OpeningHoursPeriod[] = (raw.periods ?? [])
+    .filter(
+      (p): p is { open: Required<GoogleOpeningPointRaw>; close?: GoogleOpeningPointRaw } =>
+        typeof p.open?.day === "number" &&
+        typeof p.open?.hour === "number" &&
+        typeof p.open?.minute === "number"
+    )
+    .map((p) => {
+      const normalized: OpeningHoursPeriod = {
+        open: {
+          day: p.open.day,
+          hour: p.open.hour,
+          minute: p.open.minute,
+        },
+      };
+      if (
+        typeof p.close?.day === "number" &&
+        typeof p.close?.hour === "number" &&
+        typeof p.close?.minute === "number"
+      ) {
+        normalized.close = {
+          day: p.close.day,
+          hour: p.close.hour,
+          minute: p.close.minute,
+        };
+      }
+      return normalized;
+    });
+
+  return {
+    openNow: typeof raw.openNow === "boolean" ? raw.openNow : null,
+    nextCloseTime:
+      typeof raw.nextCloseTime === "string" && raw.nextCloseTime.length > 0
+        ? raw.nextCloseTime
+        : null,
+    periods,
+  };
+}
+
+function normalizePaymentOptions(
+  raw: GooglePaymentOptionsRaw | undefined
+): PaymentInfo | null {
+  if (!raw) return null;
+  const cashOnly =
+    typeof raw.acceptsCashOnly === "boolean" ? raw.acceptsCashOnly : null;
+  const acceptsCreditCards =
+    typeof raw.acceptsCreditCards === "boolean"
+      ? raw.acceptsCreditCards
+      : null;
+  const acceptsNfc =
+    typeof raw.acceptsNfc === "boolean" ? raw.acceptsNfc : null;
+
+  if (cashOnly === null && acceptsCreditCards === null && acceptsNfc === null) {
+    return null;
+  }
+
+  return { cashOnly, acceptsCreditCards, acceptsNfc };
+}
+
+function normalizeParkingOptions(
+  raw: GoogleParkingOptionsRaw | undefined
+): ParkingInfo | null {
+  if (!raw) return null;
+  const freeParking =
+    raw.freeParkingLot === true ||
+    raw.freeGarageParking === true ||
+    raw.freeStreetParking === true
+      ? true
+      : raw.freeParkingLot === false &&
+          raw.freeGarageParking === false &&
+          raw.freeStreetParking === false
+        ? false
+        : null;
+
+  const paidParking =
+    raw.paidParkingLot === true ||
+    raw.paidGarageParking === true ||
+    raw.paidStreetParking === true ||
+    raw.valetParking === true
+      ? true
+      : raw.paidParkingLot === false &&
+          raw.paidGarageParking === false &&
+          raw.paidStreetParking === false
+        ? false
+        : null;
+
+  const anyTrue = freeParking === true || paidParking === true;
+  const values = Object.values(raw).filter((v) => typeof v === "boolean");
+  if (values.length === 0) return null;
+
+  return {
+    hasParking: anyTrue ? true : values.every((v) => v === false) ? false : null,
+    freeParking,
+    paidParking,
+  };
+}
+
+function normalizeGooglePlace(
+  raw: GooglePlaceRaw,
+  extendedEnabled: boolean
+): PlaceItem | null {
   const lat = raw.location?.latitude;
   const lng = raw.location?.longitude;
   if (
@@ -188,6 +344,7 @@ function normalizeGooglePlace(raw: GooglePlaceRaw): PlaceItem | null {
   const fallbackMapsUri = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
     `${name} ${address}`
   )}`;
+  const openingHours = normalizeOpeningHours(raw.currentOpeningHours);
 
   return {
     id: raw.id,
@@ -205,9 +362,17 @@ function normalizeGooglePlace(raw: GooglePlaceRaw): PlaceItem | null {
         ? Math.floor(raw.userRatingCount)
         : 0,
     priceLevel: raw.priceLevel ?? null,
-    openNow:
-      typeof raw.currentOpeningHours?.openNow === "boolean"
-        ? raw.currentOpeningHours.openNow
+    openNow: openingHours?.openNow ?? null,
+    openingHours,
+    payment: extendedEnabled ? normalizePaymentOptions(raw.paymentOptions) : null,
+    parking: extendedEnabled ? normalizeParkingOptions(raw.parkingOptions) : null,
+    goodForChildren:
+      extendedEnabled && typeof raw.goodForChildren === "boolean"
+        ? raw.goodForChildren
+        : null,
+    reservable:
+      extendedEnabled && typeof raw.reservable === "boolean"
+        ? raw.reservable
         : null,
     googleMapsUri: raw.googleMapsUri || fallbackMapsUri,
     primaryTypeDisplayName: raw.primaryTypeDisplayName?.text?.trim() || null,
@@ -266,6 +431,11 @@ export async function GET(request: NextRequest) {
   }
   const rankPreference: RankPreference = rawRankPref;
 
+  const extendedFieldsEnabled = isExtendedFieldsEnabled();
+  const fieldMask = extendedFieldsEnabled
+    ? `${BASE_PLACES_FIELD_MASK},${EXTENDED_PLACES_FIELD_MASK}`
+    : BASE_PLACES_FIELD_MASK;
+
   const apiKey = process.env.GOOGLE_PLACES_API_KEY?.trim();
   const isMockMode = !apiKey || apiKey.toUpperCase() === "MOCK";
 
@@ -276,10 +446,12 @@ export async function GET(request: NextRequest) {
       radius,
       genre,
       rankPreference,
+      extendedFieldsEnabled,
     });
 
     const responseBody: PlacesApiResponse = {
       mode: "mock",
+      extendedFieldsEnabled,
       places: mockPlaces,
       fetchedAt: new Date().toISOString(),
       query: { lat, lng, radius, genre, rankPreference },
@@ -317,7 +489,7 @@ export async function GET(request: NextRequest) {
       headers: {
         "Content-Type": "application/json",
         "X-Goog-Api-Key": apiKey,
-        "X-Goog-FieldMask": PLACES_FIELD_MASK,
+        "X-Goog-FieldMask": fieldMask,
       },
       body: JSON.stringify(requestBody),
       cache: "no-store",
@@ -342,11 +514,12 @@ export async function GET(request: NextRequest) {
 
     const data = (await upstreamResponse.json()) as GooglePlacesNearbyResponse;
     const places = (data.places ?? [])
-      .map(normalizeGooglePlace)
+      .map((raw) => normalizeGooglePlace(raw, extendedFieldsEnabled))
       .filter((item): item is PlaceItem => item !== null);
 
     const responseBody: PlacesApiResponse = {
       mode: "live",
+      extendedFieldsEnabled,
       places,
       fetchedAt: new Date().toISOString(),
       query: { lat, lng, radius, genre, rankPreference },

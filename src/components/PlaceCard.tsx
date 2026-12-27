@@ -1,20 +1,31 @@
 "use client";
 
 import {
+  AlertTriangle,
+  Baby,
+  Banknote,
+  CalendarCheck,
+  Car,
+  CreditCard,
   ExternalLink,
   MapPin,
   MessageSquareText,
+  Newspaper,
+  ParkingCircle,
   Search,
   Sparkles,
   Star,
+  Timer,
   Trophy,
 } from "lucide-react";
 import {
+  buildCoinParkingUrl,
+  buildLatestStatusSearchUrl,
   buildTabelogSearchUrl,
   formatDistance,
   formatPriceLevel,
 } from "@/lib/ranking";
-import type { RankedPlace } from "@/lib/types";
+import type { OpeningStatusResult, RankedPlace } from "@/lib/types";
 
 interface PlaceCardProps {
   place: RankedPlace;
@@ -53,6 +64,48 @@ function RankBadge({ rank }: { rank: number }) {
   );
 }
 
+function OpeningStatusBadge({
+  openingStatus,
+}: {
+  openingStatus: OpeningStatusResult;
+}) {
+  switch (openingStatus.status) {
+    case "OPEN":
+      return (
+        <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
+          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+          営業中
+          {openingStatus.nextCloseTimeJst && (
+            <span className="font-normal text-emerald-600 tabular-nums">
+              〜{openingStatus.nextCloseTimeJst}
+            </span>
+          )}
+        </span>
+      );
+    case "CLOSING_SOON":
+      return (
+        <span className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-extrabold text-amber-900 tabular-nums">
+          <Timer className="h-3 w-3 text-amber-600" />
+          {openingStatus.minutesUntilClose !== null
+            ? `残り${openingStatus.minutesUntilClose}分・L.O.注意`
+            : "まもなく終了・L.O.注意"}
+        </span>
+      );
+    case "CLOSED":
+      return (
+        <span className="rounded-md bg-stone-100 px-2 py-0.5 text-[11px] font-semibold text-stone-500">
+          中休み・時間外
+        </span>
+      );
+    case "UNKNOWN":
+      return (
+        <span className="rounded-md bg-stone-100 px-2 py-0.5 text-[11px] font-medium text-stone-400">
+          営業時間要確認
+        </span>
+      );
+  }
+}
+
 function StarMeter({ rating }: { rating: number }) {
   return (
     <div
@@ -89,7 +142,33 @@ export function PlaceCard({ place, rank }: PlaceCardProps) {
   const priceText = formatPriceLevel(place.priceLevel);
   const distanceText = formatDistance(place.distanceMeters);
   const tabelogUrl = buildTabelogSearchUrl(place.name, place.address);
+  const coinParkingUrl = buildCoinParkingUrl(
+    place.location.lat,
+    place.location.lng
+  );
+  const latestStatusUrl = buildLatestStatusSearchUrl(place.name);
   const isHighGourmet = place.gourmetIndex >= 3.5;
+
+  const isCashOnly = place.payment?.cashOnly === true;
+  const acceptsCard =
+    !isCashOnly && place.payment?.acceptsCreditCards === true;
+  const hasParking = place.parking?.hasParking === true;
+  const isFreeParking = place.parking?.freeParking === true;
+  const isChildFriendly = place.goodForChildren === true;
+  const isReservable = place.reservable === true;
+
+  const hasAnyExtendedBadge =
+    isCashOnly ||
+    acceptsCard ||
+    hasParking ||
+    isChildFriendly ||
+    isReservable;
+
+  const hasNoExtendedData =
+    place.payment === null &&
+    place.parking === null &&
+    place.goodForChildren === null &&
+    place.reservable === null;
 
   const topAccentBorder =
     rank === 1
@@ -104,8 +183,8 @@ export function PlaceCard({ place, rank }: PlaceCardProps) {
     <article
       className={`rounded-2xl border bg-white p-3.5 shadow-sm transition ${topAccentBorder}`}
     >
-      {/* 上段: 順位バッジ・ジャンル・チェーン・営業状態・距離 */}
-      <div className="mb-2 flex items-center justify-between gap-2">
+      {/* 上段: 順位・ジャンル・営業ステータス・距離 */}
+      <div className="mb-2 flex items-start justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <RankBadge rank={rank} />
 
@@ -115,28 +194,13 @@ export function PlaceCard({ place, rank }: PlaceCardProps) {
             </span>
           )}
 
-          {place.isChain && (
+          {place.isMajorChain && (
             <span className="rounded-md bg-stone-200/80 px-1.5 py-0.5 text-[10px] font-bold text-stone-600">
               チェーン
             </span>
           )}
 
-          {place.openNow === true && (
-            <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-              営業中
-            </span>
-          )}
-          {place.openNow === false && (
-            <span className="rounded-md bg-stone-100 px-2 py-0.5 text-[11px] font-semibold text-stone-500">
-              営業時間外
-            </span>
-          )}
-          {place.openNow === null && (
-            <span className="rounded-md bg-stone-100 px-2 py-0.5 text-[11px] font-medium text-stone-400">
-              営業時間不明
-            </span>
-          )}
+          <OpeningStatusBadge openingStatus={place.openingStatus} />
         </div>
 
         <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-stone-100 px-2 py-0.5 text-xs font-bold text-stone-700 tabular-nums">
@@ -150,10 +214,9 @@ export function PlaceCard({ place, rank }: PlaceCardProps) {
         {place.name}
       </h2>
 
-      {/* 食べログ風 独自グルメ指数 + Google星評価・口コミ件数・価格帯 */}
+      {/* 独自グルメ指数 + Google星評価・口コミ件数・ベイズスコア・価格帯 */}
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-stone-50/90 px-3 py-2">
         <div className="flex items-center gap-3">
-          {/* 独自グルメ指数（3.00〜4.20 帯） */}
           <div className="flex flex-col">
             <span className="text-[9px] font-bold leading-none text-stone-500">
               独自グルメ指数
@@ -177,7 +240,6 @@ export function PlaceCard({ place, rank }: PlaceCardProps) {
 
           <div className="h-8 w-px bg-stone-200/80" aria-hidden="true" />
 
-          {/* Google 星評価・口コミ件数・ベイズ参考値 */}
           {place.rating !== null ? (
             <div className="flex flex-col gap-0.5">
               <div className="flex items-center gap-1.5">
@@ -186,7 +248,7 @@ export function PlaceCard({ place, rank }: PlaceCardProps) {
                   {place.rating.toFixed(1)}
                 </span>
               </div>
-              <div className="flex items-center gap-2 text-[11px] text-stone-500 tabular-nums">
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-stone-500 tabular-nums">
                 <span className="inline-flex items-center gap-0.5 font-bold text-stone-700">
                   <MessageSquareText className="h-3 w-3 text-stone-400" />
                   {place.userRatingCount.toLocaleString("ja-JP")}件
@@ -203,30 +265,93 @@ export function PlaceCard({ place, rank }: PlaceCardProps) {
           )}
         </div>
 
-        {priceText && (
-          <span className="rounded-lg border border-stone-200 bg-white px-2 py-0.5 text-xs font-extrabold tracking-wider text-stone-700">
-            {priceText}
+        <div className="flex items-center gap-1.5">
+          {place.isLowSampleRisk && (
+            <span className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-extrabold text-amber-900">
+              <AlertTriangle className="h-3 w-3 text-amber-600" />
+              件数少なめ注意
+            </span>
+          )}
+          {priceText && (
+            <span className="rounded-lg border border-stone-200 bg-white px-2 py-0.5 text-xs font-extrabold tracking-wider text-stone-700">
+              {priceText}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* 実務トラップ＆設備バッジ */}
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        {isCashOnly && (
+          <span className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-extrabold text-rose-700">
+            <Banknote className="h-3 w-3" />
+            現金のみ注意
+          </span>
+        )}
+        {acceptsCard && (
+          <span className="inline-flex items-center gap-1 rounded-md bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700">
+            <CreditCard className="h-3 w-3" />
+            カード可
+          </span>
+        )}
+        {isReservable && (
+          <span className="inline-flex items-center gap-1 rounded-md bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700">
+            <CalendarCheck className="h-3 w-3" />
+            予約可
+          </span>
+        )}
+        {hasParking && (
+          <span className="inline-flex items-center gap-1 rounded-md bg-teal-50 px-2 py-0.5 text-[11px] font-bold text-teal-700">
+            <Car className="h-3 w-3" />
+            {isFreeParking ? "駐車場あり(無料)" : "駐車場あり"}
+          </span>
+        )}
+        {isChildFriendly && (
+          <span className="inline-flex items-center gap-1 rounded-md bg-pink-50 px-2 py-0.5 text-[11px] font-bold text-pink-700">
+            <Baby className="h-3 w-3" />
+            子連れOK
+          </span>
+        )}
+        {!hasAnyExtendedBadge && hasNoExtendedData && (
+          <span className="text-[10px] text-stone-400">
+            決済・駐車場・設備情報: 未取得（現地要確認）
           </span>
         )}
       </div>
 
+      {/* 天満こはるの一言コメント枠 */}
+      <div className="mt-2.5 flex items-start gap-2 rounded-xl border border-brand-200/70 bg-brand-50/60 px-2.5 py-2">
+        <span
+          aria-hidden="true"
+          className="mt-0.5 inline-flex h-6 shrink-0 items-center justify-center rounded-full bg-brand-600 px-2 text-[10px] font-extrabold text-white shadow-sm"
+        >
+          こはる
+        </span>
+        <p className="text-xs font-medium leading-relaxed text-stone-800">
+          {place.koharuComment}
+        </p>
+      </div>
+
       {/* 住所 */}
       {place.address && (
-        <p className="mt-2 truncate text-xs text-stone-500" title={place.address}>
+        <p
+          className="mt-2 truncate text-[11px] text-stone-500"
+          title={place.address}
+        >
           {place.address}
         </p>
       )}
 
-      {/* アクションボタン（片手操作しやすい2カラム） */}
-      <div className="mt-3 grid grid-cols-2 gap-2">
+      {/* 4つのワンタップ外部導線（2x2 グリッド） */}
+      <div className="mt-2.5 grid grid-cols-2 gap-1.5">
         <a
           href={place.googleMapsUri}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-brand-600 px-3 text-xs font-bold text-white shadow-sm transition hover:bg-brand-700 active:scale-[0.98]"
+          className="inline-flex h-10 items-center justify-center gap-1 rounded-xl bg-brand-600 px-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-brand-700 active:scale-[0.98]"
         >
           <MapPin className="h-3.5 w-3.5 shrink-0" />
-          <span>Googleマップで開く</span>
+          <span>Googleマップ</span>
           <ExternalLink className="h-3 w-3 shrink-0 opacity-80" />
         </a>
 
@@ -234,10 +359,30 @@ export function PlaceCard({ place, rank }: PlaceCardProps) {
           href={tabelogUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 text-xs font-bold text-stone-700 transition hover:bg-stone-100 active:scale-[0.98]"
+          className="inline-flex h-10 items-center justify-center gap-1 rounded-xl border border-brand-200 bg-brand-50/70 px-2.5 text-xs font-bold text-brand-900 transition hover:bg-brand-100 active:scale-[0.98]"
         >
           <Search className="h-3.5 w-3.5 shrink-0 text-brand-600" />
-          <span>食べログで検索</span>
+          <span>食べログ査定</span>
+        </a>
+
+        <a
+          href={coinParkingUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex h-10 items-center justify-center gap-1 rounded-xl border border-stone-200 bg-stone-50 px-2.5 text-xs font-bold text-stone-700 transition hover:bg-stone-100 active:scale-[0.98]"
+        >
+          <ParkingCircle className="h-3.5 w-3.5 shrink-0 text-teal-600" />
+          <span>周辺コインP</span>
+        </a>
+
+        <a
+          href={latestStatusUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex h-10 items-center justify-center gap-1 rounded-xl border border-stone-200 bg-stone-50 px-2.5 text-xs font-bold text-stone-700 transition hover:bg-stone-100 active:scale-[0.98]"
+        >
+          <Newspaper className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+          <span>最新・売切確認</span>
         </a>
       </div>
     </article>

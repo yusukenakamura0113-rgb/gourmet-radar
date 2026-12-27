@@ -1,10 +1,13 @@
 import { detectMajorChain } from "./chains";
+import { evaluateOpeningStatus } from "./hours";
+import { generateKoharuComment } from "./koharuComment";
 import type {
   Coordinates,
   MinReviewCount,
   PlaceItem,
   PriceLevel,
   RankedPlace,
+  SceneMode,
   SortOption,
 } from "./types";
 
@@ -12,14 +15,100 @@ const EARTH_RADIUS_METERS = 6_371_000;
 const DEFAULT_FALLBACK_MEAN_RATING = 3.8;
 const CHAIN_SCORE_PENALTY = 0.22;
 
+export interface SceneConfig {
+  mode: SceneMode;
+  label: string;
+  emoji: string;
+  description: string;
+  defaultRadius: number;
+  bayesianM: number;
+  defaultOpenNowOnly: boolean;
+  defaultExcludeChains: boolean;
+  defaultParkingOnly: boolean;
+  defaultGoodForChildrenOnly: boolean;
+  defaultMinReviewCount: MinReviewCount;
+  defaultSortBy: SortOption;
+}
+
+export const SCENE_CONFIGS: Record<SceneMode, SceneConfig> = {
+  standard: {
+    mode: "standard",
+    label: "標準",
+    emoji: "⚖️",
+    description: "半径1km・バランス重視（m=30）",
+    defaultRadius: 1000,
+    bayesianM: 30,
+    defaultOpenNowOnly: false,
+    defaultExcludeChains: false,
+    defaultParkingOnly: false,
+    defaultGoodForChildrenOnly: false,
+    defaultMinReviewCount: 0,
+    defaultSortBy: "bayesian",
+  },
+  solo: {
+    mode: "solo",
+    label: "一人飯",
+    emoji: "🍜",
+    description: "半径500m・営業中優先・安くて近い店を加点（m=20）",
+    defaultRadius: 500,
+    bayesianM: 20,
+    defaultOpenNowOnly: true,
+    defaultExcludeChains: false,
+    defaultParkingOnly: false,
+    defaultGoodForChildrenOnly: false,
+    defaultMinReviewCount: 0,
+    defaultSortBy: "bayesian",
+  },
+  family_car: {
+    mode: "family_car",
+    label: "車・家族",
+    emoji: "🚗",
+    description: "半径3km・口コミ30件以上・駐車場＆子連れOKを加点（m=30）",
+    defaultRadius: 3000,
+    bayesianM: 30,
+    defaultOpenNowOnly: false,
+    defaultExcludeChains: false,
+    defaultParkingOnly: false,
+    defaultGoodForChildrenOnly: false,
+    defaultMinReviewCount: 30,
+    defaultSortBy: "bayesian",
+  },
+  business_local: {
+    mode: "business_local",
+    label: "出張・名物",
+    emoji: "💼",
+    description: "半径2km・チェーン除外ON・高信頼度の地元名店重視（m=50）",
+    defaultRadius: 2000,
+    bayesianM: 50,
+    defaultOpenNowOnly: false,
+    defaultExcludeChains: true,
+    defaultParkingOnly: false,
+    defaultGoodForChildrenOnly: false,
+    defaultMinReviewCount: 30,
+    defaultSortBy: "bayesian",
+  },
+};
+
+export const SCENE_OPTIONS: SceneConfig[] = [
+  SCENE_CONFIGS.standard,
+  SCENE_CONFIGS.solo,
+  SCENE_CONFIGS.family_car,
+  SCENE_CONFIGS.business_local,
+];
+
+/**
+ * 信頼度リスク判定（★4.7以上だが口コミ20件未満）
+ */
+export function isLowSampleRiskPlace(
+  rating: number | null,
+  userRatingCount: number
+): boolean {
+  return rating !== null && rating >= 4.7 && userRatingCount < 20;
+}
+
 /**
  * ベイズ平均（重み付き信頼度スコア）を計算する。
  * score = (v / (v + m)) * R + (m / (v + m)) * C
- *
- * @param rating 店舗の平均星評価 (R)
- * @param count 口コミ件数 (v)
- * @param meanRating 母集団（検索結果）の平均星評価 (C)
- * @param m 事前重み定数（デフォルト: 30）
  */
 export function calculateBayesianScore(
   rating: number,
@@ -47,9 +136,6 @@ export function calculateBayesianScore(
 
 /**
  * 食べログ風の「個人名店重視」グルメスコア（Google評価スケール）を計算する。
- * - 100件超の口コミ数は対数圧縮し、5,000件の大型チェーンや観光店が120件の実力個人店を押し潰さないようにする
- * - チェーン店には控えめな補正（-0.22）を適用
- * - 超大規模レビュー店（2,500件超）のインバウンド／ライト層インフレを微調整
  */
 export function calculateGourmetScore(
   rating: number,
@@ -73,7 +159,6 @@ export function calculateGourmetScore(
   if (options?.isChain) {
     score -= CHAIN_SCORE_PENALTY;
   } else if (safeCount > 2500) {
-    // 2,500件超の観光・超大型店への緩やかなインフレ補正（最大 -0.08）
     const excessPenalty = Math.min(0.08, Math.log10(safeCount / 2500) * 0.08);
     score -= excessPenalty;
   }
@@ -82,9 +167,71 @@ export function calculateGourmetScore(
 }
 
 /**
- * 食べログの点数感覚（3.05=標準 / 3.50=名店ライン / 3.70+=超名店）に換算した
+ * シーン別のスコア補正を加えた最終おすすめスコアを算出する。
+ */
+export function calculateSceneScore(params: {
+  scene: SceneMode;
+  gourmetScore: number;
+  bayesianScore: number;
+  userRatingCount: number;
+  distanceMeters: number;
+  priceLevel: PriceLevel | null;
+  isMajorChain: boolean;
+  isLowSampleRisk: boolean;
+  hasParking: boolean;
+  goodForChildren: boolean;
+  reservable: boolean;
+  openingStatusType: "OPEN" | "CLOSING_SOON" | "CLOSED" | "UNKNOWN";
+}): number {
+  let score = params.gourmetScore;
+
+  switch (params.scene) {
+    case "standard": {
+      if (params.openingStatusType === "CLOSING_SOON") score -= 0.04;
+      break;
+    }
+    case "solo": {
+      // 価格帯が安め＋近い店を加点
+      if (params.priceLevel === "PRICE_LEVEL_INEXPENSIVE") score += 0.18;
+      else if (params.priceLevel === "PRICE_LEVEL_MODERATE") score += 0.05;
+      else if (
+        params.priceLevel === "PRICE_LEVEL_EXPENSIVE" ||
+        params.priceLevel === "PRICE_LEVEL_VERY_EXPENSIVE"
+      ) {
+        score -= 0.12;
+      }
+
+      if (params.distanceMeters <= 300) score += 0.16;
+      else if (params.distanceMeters <= 500) score += 0.08;
+
+      if (params.openingStatusType === "OPEN") score += 0.06;
+      else if (params.openingStatusType === "CLOSING_SOON") score -= 0.08;
+      break;
+    }
+    case "family_car": {
+      // 駐車場あり・子連れOKを大きく加点
+      if (params.hasParking) score += 0.3;
+      if (params.goodForChildren) score += 0.25;
+      if (params.reservable) score += 0.08;
+      break;
+    }
+    case "business_local": {
+      // 評価×口コミ数の信頼度を強く重視、チェーン＆低件数リスクを減点
+      score = params.bayesianScore;
+      if (params.userRatingCount >= 300) score += 0.14;
+      else if (params.userRatingCount >= 100) score += 0.08;
+      if (params.isMajorChain) score -= 0.35;
+      if (params.isLowSampleRisk) score -= 0.25;
+      break;
+    }
+  }
+
+  return score;
+}
+
+/**
+ * 食べログの点数感覚（3.05=標準 / 3.50=名店帯 / 3.70+=超名店）に換算した
  * 独自「グルメ指数」（2.90〜4.20）を算出する。
- * ※食べログ公式点数ではなく、Google評価と口コミ数からの独自変換値。
  */
 export function calculateGourmetIndex(
   gourmetScore: number,
@@ -100,7 +247,6 @@ export function calculateGourmetIndex(
       ? 3.05 + delta * 0.25
       : 3.05 + delta * 0.45 + Math.pow(delta, 1.8) * 0.22;
 
-  // 口コミ数が極めて少ない新規店は 3.50 超えを抑える（食べログの件数信頼度感覚に準拠）
   if (count < 15 && index > 3.38) {
     index = 3.38 + (index - 3.38) * 0.25;
   } else if (count < 30 && index > 3.48) {
@@ -120,7 +266,9 @@ export function calculateMeanRating(
 ): number {
   const rated = places
     .map((p) => p.rating)
-    .filter((r): r is number => typeof r === "number" && Number.isFinite(r) && r > 0);
+    .filter(
+      (r): r is number => typeof r === "number" && Number.isFinite(r) && r > 0
+    );
 
   if (rated.length === 0) {
     return fallbackMean;
@@ -173,7 +321,9 @@ export function formatDistance(meters: number): string {
 /**
  * Google Places API の priceLevel を「¥〜¥¥¥¥」表記に変換する。
  */
-export function formatPriceLevel(priceLevel: PriceLevel | null | undefined): string | null {
+export function formatPriceLevel(
+  priceLevel: PriceLevel | null | undefined
+): string | null {
   switch (priceLevel) {
     case "PRICE_LEVEL_FREE":
       return "無料";
@@ -191,19 +341,40 @@ export function formatPriceLevel(priceLevel: PriceLevel | null | undefined): str
 }
 
 /**
- * 食べログ検索用の補助 Google 検索 URL を生成する。
+ * 食べログ査定用の Google 検索 URL を生成する。
  */
 export function buildTabelogSearchUrl(name: string, address: string): string {
   const query = `食べログ ${name} ${address}`.trim();
   return `https://www.google.com/search?q=${encodeURIComponent(query)}`;
 }
 
+/**
+ * 店舗周辺のコインパーキング検索 URL（Google マップ）を生成する。
+ */
+export function buildCoinParkingUrl(lat: number, lng: number): string {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+    `コインパーキング ${lat},${lng}`
+  )}`;
+}
+
+/**
+ * 売り切れ・臨時休業の最新情報確認 URL（Google 検索）を生成する。
+ */
+export function buildLatestStatusSearchUrl(name: string): string {
+  const query = `${name} 売り切れ OR 臨時休業`.trim();
+  return `https://www.google.com/search?q=${encodeURIComponent(query)}`;
+}
+
 export interface FilterAndSortOptions {
+  scene?: SceneMode;
   sortBy: SortOption;
   openNowOnly: boolean;
+  parkingOnly?: boolean;
+  goodForChildrenOnly?: boolean;
   excludeChains?: boolean;
   minReviewCount: MinReviewCount;
   bayesianM?: number;
+  now?: Date;
 }
 
 export interface FilterAndSortResult {
@@ -214,16 +385,21 @@ export interface FilterAndSortResult {
 }
 
 /**
- * クライアント側で API 再通信なしに距離算出・ベイズ／グルメスコア付与・フィルタ・ソートを行う。
+ * クライアント側で API 再通信なしに距離・営業時間状態・シーン別スコア・こはる一言コメントを付与しフィルタ＆ソートする。
  */
 export function filterAndSortPlaces(
   places: PlaceItem[],
   origin: Coordinates,
   options: FilterAndSortOptions
 ): FilterAndSortResult {
+  const scene: SceneMode = options.scene ?? "standard";
+  const sceneConfig = SCENE_CONFIGS[scene];
   const meanRating = calculateMeanRating(places);
-  const m = options.bayesianM ?? 30;
+  const m = options.bayesianM ?? sceneConfig.bayesianM;
   const excludeChains = options.excludeChains ?? false;
+  const parkingOnly = options.parkingOnly ?? false;
+  const goodForChildrenOnly = options.goodForChildrenOnly ?? false;
+  const now = options.now ?? new Date();
 
   const enriched: RankedPlace[] = places.map((place) => {
     const distanceMeters = calculateDistanceMeters(
@@ -233,46 +409,111 @@ export function filterAndSortPlaces(
       place.location.lng
     );
 
-    const { isChain } = detectMajorChain(
+    const { isChain: isMajorChain } = detectMajorChain(
       place.name,
       place.primaryTypeDisplayName
     );
+    const isLowSampleRisk = isLowSampleRiskPlace(
+      place.rating,
+      place.userRatingCount
+    );
+
+    const openingHoursInfo =
+      place.openingHours ??
+      (place.openNow !== null
+        ? { openNow: place.openNow, nextCloseTime: null, periods: [] }
+        : null);
+    const openingStatus = evaluateOpeningStatus(openingHoursInfo, now);
 
     const bayesianScore =
       place.rating !== null
-        ? calculateBayesianScore(place.rating, place.userRatingCount, meanRating, m)
+        ? calculateBayesianScore(
+            place.rating,
+            place.userRatingCount,
+            meanRating,
+            m
+          )
         : calculateBayesianScore(meanRating, 0, meanRating, m);
 
     const gourmetScore =
       place.rating !== null
-        ? calculateGourmetScore(place.rating, place.userRatingCount, meanRating, {
+        ? calculateGourmetScore(
+            place.rating,
+            place.userRatingCount,
+            meanRating,
+            { m, isChain: isMajorChain }
+          )
+        : calculateGourmetScore(meanRating, 0, meanRating, {
             m,
-            isChain,
-          })
-        : calculateGourmetScore(meanRating, 0, meanRating, { m, isChain });
+            isChain: isMajorChain,
+          });
+
+    const sceneScore = calculateSceneScore({
+      scene,
+      gourmetScore,
+      bayesianScore,
+      userRatingCount: place.userRatingCount,
+      distanceMeters,
+      priceLevel: place.priceLevel,
+      isMajorChain,
+      isLowSampleRisk,
+      hasParking: place.parking?.hasParking === true,
+      goodForChildren: place.goodForChildren === true,
+      reservable: place.reservable === true,
+      openingStatusType: openingStatus.status,
+    });
 
     const gourmetIndex = calculateGourmetIndex(
       gourmetScore,
       place.userRatingCount
     );
 
+    const koharuComment = generateKoharuComment({
+      scene,
+      openingStatus,
+      isLowSampleRisk,
+      isMajorChain,
+      bayesianScore,
+      userRatingCount: place.userRatingCount,
+      distanceMeters,
+      priceLevel: place.priceLevel,
+      payment: place.payment,
+      parking: place.parking,
+      goodForChildren: place.goodForChildren,
+      reservable: place.reservable,
+    });
+
     return {
       ...place,
       distanceMeters,
       bayesianScore,
+      sceneScore,
       gourmetScore,
       gourmetIndex,
-      isChain,
+      isLowSampleRisk,
+      isMajorChain,
+      openingStatus,
+      koharuComment,
     };
   });
 
   let excludedChainCount = 0;
   const filtered = enriched.filter((place) => {
-    if (excludeChains && place.isChain) {
+    if (excludeChains && place.isMajorChain) {
       excludedChainCount++;
       return false;
     }
-    if (options.openNowOnly && place.openNow !== true) {
+    if (
+      options.openNowOnly &&
+      place.openingStatus.status !== "OPEN" &&
+      place.openingStatus.status !== "CLOSING_SOON"
+    ) {
+      return false;
+    }
+    if (parkingOnly && place.parking?.hasParking !== true) {
+      return false;
+    }
+    if (goodForChildrenOnly && place.goodForChildren !== true) {
       return false;
     }
     if (place.userRatingCount < options.minReviewCount) {
@@ -284,8 +525,8 @@ export function filterAndSortPlaces(
   const sorted = [...filtered].sort((a, b) => {
     switch (options.sortBy) {
       case "bayesian": {
-        if (b.gourmetScore !== a.gourmetScore) {
-          return b.gourmetScore - a.gourmetScore;
+        if (b.sceneScore !== a.sceneScore) {
+          return b.sceneScore - a.sceneScore;
         }
         if (b.bayesianScore !== a.bayesianScore) {
           return b.bayesianScore - a.bayesianScore;
@@ -313,7 +554,7 @@ export function filterAndSortPlaces(
         if (a.distanceMeters !== b.distanceMeters) {
           return a.distanceMeters - b.distanceMeters;
         }
-        return b.gourmetScore - a.gourmetScore;
+        return b.sceneScore - a.sceneScore;
       }
     }
   });

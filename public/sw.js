@@ -1,7 +1,10 @@
-const CACHE_NAME = "gourmet-radar-v2";
+const CACHE_NAME = "gourmet-radar-v3";
 const STATIC_ASSETS = [
   "/",
   "/manifest.json",
+  "/icons/apple-touch-icon.png",
+  "/icons/icon-192.png",
+  "/icons/icon-512.png",
   "/icons/icon-192.svg",
   "/icons/icon-512.svg",
   "/icons/icon-maskable.svg",

@@ -2,6 +2,7 @@ import { detectMajorChain } from "./chains";
 import { evaluateOpeningStatus } from "./hours";
 import { generateKoharuComment } from "./koharuComment";
 import type {
+  BudgetFilter,
   Coordinates,
   MinReviewCount,
   PlaceItem,
@@ -306,6 +307,120 @@ export function calculateDistanceMeters(
 }
 
 /**
+ * 距離（メートル）から徒歩分数（80m/分・最低1分）を算出する。
+ */
+export function calculateWalkingMinutes(meters: number): number {
+  if (!Number.isFinite(meters) || meters <= 0) return 1;
+  return Math.max(1, Math.ceil(meters / 80));
+}
+
+const COMPASS_LABELS = ["北", "北東", "東", "南東", "南", "南西", "西", "北西"] as const;
+
+/**
+ * 出発地 (lat1, lng1) から目的地 (lat2, lng2) への8方位（日本語）を算出する。
+ */
+export function calculateCompassDirection(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number
+): string {
+  const dist = calculateDistanceMeters(lat1, lng1, lat2, lng2);
+  if (!Number.isFinite(dist) || dist < 10) return "";
+
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const phi1 = toRad(lat1);
+  const phi2 = toRad(lat2);
+  const dLambda = toRad(lng2 - lng1);
+
+  const y = Math.sin(dLambda) * Math.cos(phi2);
+  const x =
+    Math.cos(phi1) * Math.sin(phi2) -
+    Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLambda);
+  const bearingDeg = ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+  const index = Math.round(bearingDeg / 45) % 8;
+  return COMPASS_LABELS[index];
+}
+
+/**
+ * 予算帯フィルタに一致するか判定する。
+ */
+export function matchesBudgetFilter(
+  priceLevel: PriceLevel | null | undefined,
+  budget: BudgetFilter
+): boolean {
+  if (budget === "all") return true;
+  if (!priceLevel) return false;
+  switch (budget) {
+    case "budget":
+      return (
+        priceLevel === "PRICE_LEVEL_FREE" ||
+        priceLevel === "PRICE_LEVEL_INEXPENSIVE"
+      );
+    case "moderate":
+      return priceLevel === "PRICE_LEVEL_MODERATE";
+    case "upscale":
+      return (
+        priceLevel === "PRICE_LEVEL_EXPENSIVE" ||
+        priceLevel === "PRICE_LEVEL_VERY_EXPENSIVE"
+      );
+  }
+}
+
+/**
+ * LINE・SNS共有用の整形テキストを生成する。
+ */
+export function buildShareText(place: RankedPlace): string {
+  const ratingText =
+    place.rating !== null
+      ? `Google ★${place.rating.toFixed(1)} (${place.userRatingCount}件)`
+      : "Google 評価なし";
+  const dir = place.compassDirection ? `・${place.compassDirection}` : "";
+  const distText = `${formatDistance(place.distanceMeters)}（徒歩${place.walkingMinutes}分${dir}）`;
+  return [
+    `【GourmetRadar】${place.name}`,
+    `独自グルメ指数 ${place.gourmetIndex.toFixed(2)} / ${ratingText}`,
+    `距離: ${distText}`,
+    `こはる: ${place.koharuComment}`,
+    place.googleMapsUri,
+  ].join("\n");
+}
+
+/**
+ * 迷ったときの「こはるにおまかせ」1軒ピックアップ。
+ * 営業中（OPEN > CLOSING_SOON > その他）の上位候補から、直前と重複しないよう選ぶ。
+ */
+export function pickKoharuRecommendation(
+  items: RankedPlace[],
+  excludeIds: string[] = [],
+  randomFn: () => number = Math.random
+): RankedPlace | null {
+  if (items.length === 0) return null;
+
+  const openCandidates = items.filter(
+    (p) =>
+      p.openingStatus.status === "OPEN" ||
+      p.openingStatus.status === "CLOSING_SOON"
+  );
+  const basePool = openCandidates.length > 0 ? openCandidates : items;
+  const topPool = basePool.slice(0, Math.min(8, basePool.length));
+
+  const excludeSet = new Set(excludeIds);
+  const freshPool = topPool.filter((p) => !excludeSet.has(p.id));
+  const finalPool = freshPool.length > 0 ? freshPool : topPool;
+
+  // 上位ほど選ばれやすい重み付きランダム
+  const weights = finalPool.map((_, idx) => Math.max(1, finalPool.length - idx));
+  const totalWeight = weights.reduce((a, b) => a + b, 0);
+  let target = randomFn() * totalWeight;
+  for (let i = 0; i < finalPool.length; i++) {
+    target -= weights[i];
+    if (target <= 0) return finalPool[i];
+  }
+  return finalPool[0];
+}
+
+/**
  * 距離（メートル）を人間が読みやすい文字列（m / km）へ変換する。
  */
 export function formatDistance(meters: number): string {
@@ -372,6 +487,7 @@ export interface FilterAndSortOptions {
   parkingOnly?: boolean;
   goodForChildrenOnly?: boolean;
   excludeChains?: boolean;
+  budgetFilter?: BudgetFilter;
   minReviewCount: MinReviewCount;
   bayesianM?: number;
   now?: Date;
@@ -399,10 +515,18 @@ export function filterAndSortPlaces(
   const excludeChains = options.excludeChains ?? false;
   const parkingOnly = options.parkingOnly ?? false;
   const goodForChildrenOnly = options.goodForChildrenOnly ?? false;
+  const budgetFilter: BudgetFilter = options.budgetFilter ?? "all";
   const now = options.now ?? new Date();
 
   const enriched: RankedPlace[] = places.map((place) => {
     const distanceMeters = calculateDistanceMeters(
+      origin.lat,
+      origin.lng,
+      place.location.lat,
+      place.location.lng
+    );
+    const walkingMinutes = calculateWalkingMinutes(distanceMeters);
+    const compassDirection = calculateCompassDirection(
       origin.lat,
       origin.lng,
       place.location.lat,
@@ -486,6 +610,8 @@ export function filterAndSortPlaces(
     return {
       ...place,
       distanceMeters,
+      walkingMinutes,
+      compassDirection,
       bayesianScore,
       sceneScore,
       gourmetScore,
@@ -514,6 +640,9 @@ export function filterAndSortPlaces(
       return false;
     }
     if (goodForChildrenOnly && place.goodForChildren !== true) {
+      return false;
+    }
+    if (!matchesBudgetFilter(place.priceLevel, budgetFilter)) {
       return false;
     }
     if (place.userRatingCount < options.minReviewCount) {

@@ -9,10 +9,13 @@ import {
   HelpCircle,
   SlidersHorizontal,
   Store,
+  Wallet,
 } from "lucide-react";
 import {
+  BUDGET_OPTIONS,
   MIN_REVIEW_OPTIONS,
   SORT_OPTIONS,
+  type BudgetFilter,
   type MinReviewCount,
   type SortOption,
 } from "@/lib/types";
@@ -24,6 +27,7 @@ interface FilterSortBarProps {
   goodForChildrenOnly: boolean;
   excludeChains: boolean;
   excludedChainCount: number;
+  budgetFilter: BudgetFilter;
   minReviewCount: MinReviewCount;
   shownCount: number;
   totalCount: number;
@@ -34,6 +38,7 @@ interface FilterSortBarProps {
   onToggleParkingOnly: () => void;
   onToggleGoodForChildrenOnly: () => void;
   onToggleExcludeChains: () => void;
+  onChangeBudgetFilter: (budget: BudgetFilter) => void;
   onChangeMinReviewCount: (count: MinReviewCount) => void;
 }
 
@@ -44,6 +49,7 @@ export function FilterSortBar({
   goodForChildrenOnly,
   excludeChains,
   excludedChainCount,
+  budgetFilter,
   minReviewCount,
   shownCount,
   totalCount,
@@ -54,6 +60,7 @@ export function FilterSortBar({
   onToggleParkingOnly,
   onToggleGoodForChildrenOnly,
   onToggleExcludeChains,
+  onChangeBudgetFilter,
   onChangeMinReviewCount,
 }: FilterSortBarProps) {
   const [showBayesInfo, setShowBayesInfo] = useState(false);
@@ -63,7 +70,7 @@ export function FilterSortBar({
       aria-label="絞り込みと並び替え"
       className="mx-auto max-w-lg px-3.5 pt-3"
     >
-      <div className="space-y-2.5 rounded-2xl border border-stone-200/90 bg-white p-3 shadow-sm">
+      <div className="space-y-2 rounded-2xl border border-stone-200/90 bg-white p-3 shadow-sm">
         {/* 即時フィルタトグル群（横スクロール対応） */}
         <div className="no-scrollbar -mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pb-0.5">
           <button
@@ -125,6 +132,31 @@ export function FilterSortBar({
             <Store className="h-3.5 w-3.5" />
             <span>チェーン除く</span>
           </button>
+        </div>
+
+        {/* 予算フィルタ（API再通信なし） */}
+        <div className="no-scrollbar flex items-center gap-1 overflow-x-auto">
+          <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-semibold text-stone-500">
+            <Wallet className="h-3 w-3" />
+            予算:
+          </span>
+          {BUDGET_OPTIONS.map((opt) => {
+            const active = budgetFilter === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => onChangeBudgetFilter(opt.value)}
+                className={`h-7 shrink-0 rounded-full px-2.5 text-[11px] font-bold transition active:scale-95 ${
+                  active
+                    ? "bg-stone-800 text-white"
+                    : "bg-stone-100 text-stone-600 hover:bg-stone-200/70"
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
         </div>
 
         {/* 最低口コミ件数 + ソート切替 */}
@@ -211,9 +243,7 @@ export function FilterSortBar({
               は、ベイズ平均・L.O./中休み残り分数・実務トラップ（現金のみ／低件数リスク）・シーン別補正を組み合わせてランキングします。
             </p>
             <ul className="list-disc space-y-0.5 pl-4 text-[10px] text-stone-600">
-              <li>
-                残り45分以内の店舗は「L.O.・中休み注意」で警告表示
-              </li>
+              <li>残り45分以内の店舗は「L.O.・中休み注意」で警告表示</li>
               <li>
                 ★4.7以上かつ20件未満は「件数少なめ注意」バッジで二重査定を推奨
               </li>

@@ -1,23 +1,42 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
+  Check,
   ChevronDown,
+  Dices,
   Info,
+  List,
+  Map as MapIcon,
   MapPinOff,
   RotateCcw,
   UtensilsCrossed,
   X,
 } from "lucide-react";
+import { FavoritesModal } from "@/components/FavoritesModal";
 import { FilterSortBar } from "@/components/FilterSortBar";
 import { GenrePickerModal } from "@/components/GenrePickerModal";
 import { Header } from "@/components/Header";
+import { KoharuPickModal } from "@/components/KoharuPickModal";
 import { PlaceCard } from "@/components/PlaceCard";
 import { SceneSelector } from "@/components/SceneSelector";
 import { SearchControls } from "@/components/SearchControls";
 import { StationPickerModal } from "@/components/StationPickerModal";
-import { filterAndSortPlaces, SCENE_CONFIGS } from "@/lib/ranking";
+import {
+  loadFavorites,
+  removeFavorite,
+  toggleFavorite,
+  updateFavoriteMemo,
+  type FavoritePlace,
+} from "@/lib/favorites";
+import {
+  buildShareText,
+  filterAndSortPlaces,
+  pickKoharuRecommendation,
+  SCENE_CONFIGS,
+} from "@/lib/ranking";
 import {
   getCachedSearchResult,
   loadLastSearchState,
@@ -26,16 +45,30 @@ import {
 } from "@/lib/search-cache";
 import {
   PRESET_AREAS,
+  type BudgetFilter,
   type Coordinates,
   type GenreKey,
   type MinReviewCount,
   type PlaceItem,
   type PlacesApiResponse,
   type PresetArea,
+  type RankedPlace,
   type RankPreference,
   type SceneMode,
   type SortOption,
 } from "@/lib/types";
+
+const DynamicMapView = dynamic(
+  () => import("@/components/MapView").then((mod) => mod.MapView),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-[340px] items-center justify-center rounded-2xl border border-stone-200 bg-white text-xs font-bold text-stone-500">
+        地図を読み込み中...
+      </div>
+    ),
+  }
+);
 
 const DEFAULT_AREA = PRESET_AREAS[0]; // 渋谷駅
 const SEARCH_DEBOUNCE_MS = 250;
@@ -107,9 +140,20 @@ export function GourmetRadarApp() {
   const [excludeChains, setExcludeChains] = useState<boolean>(
     SCENE_CONFIGS.standard.defaultExcludeChains
   );
+  const [budgetFilter, setBudgetFilter] = useState<BudgetFilter>("all");
   const [minReviewCount, setMinReviewCount] = useState<MinReviewCount>(
     SCENE_CONFIGS.standard.defaultMinReviewCount
   );
+
+  // 表示モード（リスト / 無料OpenStreetMap地図）
+  const [viewMode, setViewMode] = useState<"list" | "map">("list");
+
+  // お気に入り（行きたい♡）・こはるピックアップ・共有トースト
+  const [favorites, setFavorites] = useState<FavoritePlace[]>([]);
+  const [favoritesOpen, setFavoritesOpen] = useState<boolean>(false);
+  const [pickedPlaceId, setPickedPlaceId] = useState<string | null>(null);
+  const [pickedHistory, setPickedHistory] = useState<string[]>([]);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // 取得結果・キャッシュ・連続タップ防止状態
   const [rawPlaces, setRawPlaces] = useState<PlaceItem[]>([]);
@@ -131,8 +175,17 @@ export function GourmetRadarApp() {
   const abortRef = useRef<AbortController | null>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cooldownTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // リロードやタブ復帰時に直前の検索条件を復元
+  const showToast = useCallback((message: string) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setToastMessage(message);
+    toastTimerRef.current = setTimeout(() => {
+      setToastMessage(null);
+    }, 2200);
+  }, []);
+
+  // 初回マウント時に検索状態とお気に入りを復元
   useEffect(() => {
     const saved = loadLastSearchState();
     if (saved) {
@@ -143,6 +196,7 @@ export function GourmetRadarApp() {
       setGenre(saved.genre);
       setRankPreference(saved.rankPreference);
     }
+    setFavorites(loadFavorites());
     setIsStateHydrated(true);
   }, []);
 
@@ -261,7 +315,6 @@ export function GourmetRadarApp() {
     []
   );
 
-  // 検索条件変更時はデバウンスを挟みつつキャッシュ確認→API実行
   useEffect(() => {
     if (!isStateHydrated) return;
 
@@ -310,10 +363,10 @@ export function GourmetRadarApp() {
       abortRef.current?.abort();
       if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
       if (cooldownTimerRef.current) clearTimeout(cooldownTimerRef.current);
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     };
   }, []);
 
-  // シーン切替ピル（タップ1回で半径・フィルタ・ソート軸を即時切替）
   const handleSelectScene = useCallback((nextScene: SceneMode) => {
     const config = SCENE_CONFIGS[nextScene];
     setScene(nextScene);
@@ -430,6 +483,65 @@ export function GourmetRadarApp() {
     }
   }, []);
 
+  // お気に入りトグル・メモ更新・削除
+  const favoriteIds = useMemo(
+    () => new Set(favorites.map((item) => item.id)),
+    [favorites]
+  );
+
+  const handleToggleFavorite = useCallback(
+    (place: RankedPlace) => {
+      const result = toggleFavorite(place);
+      setFavorites(result.favorites);
+      showToast(
+        result.isSaved
+          ? `「${place.name}」を行きたいリストに保存しました`
+          : `「${place.name}」をリストから外しました`
+      );
+    },
+    [showToast]
+  );
+
+  const handleRemoveFavorite = useCallback((id: string) => {
+    setFavorites(removeFavorite(id));
+  }, []);
+
+  const handleUpdateFavoriteMemo = useCallback((id: string, memo: string) => {
+    setFavorites(updateFavoriteMemo(id, memo));
+  }, []);
+
+  // Web Share API / クリップボード共有（LINE等でワンタップ送信）
+  const handleSharePlace = useCallback(
+    async (place: RankedPlace) => {
+      const shareText = buildShareText(place);
+      if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+        try {
+          await navigator.share({
+            title: `【GourmetRadar】${place.name}`,
+            text: shareText,
+            url: place.googleMapsUri,
+          });
+          return;
+        } catch (err) {
+          if ((err as Error).name === "AbortError") return;
+        }
+      }
+
+      if (typeof navigator !== "undefined" && navigator.clipboard) {
+        try {
+          await navigator.clipboard.writeText(shareText);
+          showToast("共有テキストをコピーしました！LINE等に貼り付けできます");
+          return;
+        } catch {
+          // fallback below
+        }
+      }
+
+      showToast("共有テキストを準備できませんでした");
+    },
+    [showToast]
+  );
+
   // クライアント側フィルタ＆シーン別ランキング＆こはる一言生成（API再通信なし）
   const rankedResult = useMemo(
     () =>
@@ -440,6 +552,7 @@ export function GourmetRadarApp() {
         parkingOnly,
         goodForChildrenOnly,
         excludeChains,
+        budgetFilter,
         minReviewCount,
       }),
     [
@@ -451,26 +564,50 @@ export function GourmetRadarApp() {
       parkingOnly,
       goodForChildrenOnly,
       excludeChains,
+      budgetFilter,
       minReviewCount,
     ]
   );
+
+  // こはるにおまかせピックアップ
+  const handleKoharuPick = useCallback(
+    (reroll = false) => {
+      const exclude = reroll ? pickedHistory : [];
+      const picked = pickKoharuRecommendation(rankedResult.items, exclude);
+      if (!picked) return;
+      setPickedPlaceId(picked.id);
+      setPickedHistory((prev) =>
+        reroll ? [...prev.slice(-4), picked.id] : [picked.id]
+      );
+    },
+    [rankedResult.items, pickedHistory]
+  );
+
+  const pickedIndex = useMemo(
+    () => rankedResult.items.findIndex((p) => p.id === pickedPlaceId),
+    [rankedResult.items, pickedPlaceId]
+  );
+  const pickedPlace = pickedIndex >= 0 ? rankedResult.items[pickedIndex] : null;
 
   const hasActiveClientFilters =
     openNowOnly ||
     parkingOnly ||
     goodForChildrenOnly ||
     excludeChains ||
+    budgetFilter !== "all" ||
     minReviewCount > 0;
 
   return (
-    <div className="min-h-dvh pb-12">
+    <div className="min-h-dvh pb-14">
       <Header
         areaLabel={areaLabel}
         isUsingGps={isUsingGps}
         isLocating={isLocating}
         mode={mode}
+        favoriteCount={favorites.length}
         onRequestLocation={handleRequestLocation}
         onOpenStationPicker={() => setStationPickerOpen(true)}
+        onOpenFavorites={() => setFavoritesOpen(true)}
       />
 
       <SceneSelector
@@ -492,6 +629,22 @@ export function GourmetRadarApp() {
         selectedGenre={genre}
         onClose={() => setGenrePickerOpen(false)}
         onSelectGenre={handleSelectGenre}
+      />
+
+      <FavoritesModal
+        isOpen={favoritesOpen}
+        favorites={favorites}
+        onClose={() => setFavoritesOpen(false)}
+        onRemove={handleRemoveFavorite}
+        onUpdateMemo={handleUpdateFavoriteMemo}
+      />
+
+      <KoharuPickModal
+        place={pickedPlace}
+        rank={pickedPlace ? pickedIndex + 1 : null}
+        canReroll={rankedResult.items.length > 1}
+        onReroll={() => handleKoharuPick(true)}
+        onClose={() => setPickedPlaceId(null)}
       />
 
       <SearchControls
@@ -633,6 +786,7 @@ export function GourmetRadarApp() {
         goodForChildrenOnly={goodForChildrenOnly}
         excludeChains={excludeChains}
         excludedChainCount={rankedResult.excludedChainCount}
+        budgetFilter={budgetFilter}
         minReviewCount={minReviewCount}
         shownCount={rankedResult.items.length}
         totalCount={rankedResult.totalCount}
@@ -645,10 +799,56 @@ export function GourmetRadarApp() {
           setGoodForChildrenOnly((prev) => !prev)
         }
         onToggleExcludeChains={() => setExcludeChains((prev) => !prev)}
+        onChangeBudgetFilter={setBudgetFilter}
         onChangeMinReviewCount={setMinReviewCount}
       />
 
-      {/* メイン結果リスト */}
+      {/* 表示切替（リスト / 地図）＆ こはるにおまかせバー */}
+      {!errorMessage && !isLoading && rankedResult.items.length > 0 && (
+        <div className="mx-auto flex max-w-lg items-center justify-between gap-2 px-3.5 pt-3">
+          <div
+            className="inline-flex rounded-xl border border-stone-200 bg-white p-0.5 shadow-sm"
+            role="group"
+            aria-label="表示切替"
+          >
+            <button
+              type="button"
+              onClick={() => setViewMode("list")}
+              className={`inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-bold transition ${
+                viewMode === "list"
+                  ? "bg-stone-900 text-white"
+                  : "text-stone-600 hover:text-stone-900"
+              }`}
+            >
+              <List className="h-3.5 w-3.5" />
+              <span>リスト</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("map")}
+              className={`inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-bold transition ${
+                viewMode === "map"
+                  ? "bg-stone-900 text-white"
+                  : "text-stone-600 hover:text-stone-900"
+              }`}
+            >
+              <MapIcon className="h-3.5 w-3.5" />
+              <span>地図</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => handleKoharuPick(false)}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-gradient-to-r from-brand-500 to-brand-600 px-3 text-xs font-extrabold text-white shadow-sm transition hover:from-brand-600 hover:to-brand-700 active:scale-95"
+          >
+            <Dices className="h-3.5 w-3.5" />
+            <span>こはるにおまかせ！</span>
+          </button>
+        </div>
+      )}
+
+      {/* メイン結果リスト / 地図 */}
       <main className="mx-auto max-w-lg px-3.5 pt-3">
         {errorMessage && (
           <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-center">
@@ -687,7 +887,7 @@ export function GourmetRadarApp() {
             </p>
             <p className="mt-1 text-xs text-stone-500">
               {hasActiveClientFilters
-                ? "絞り込み条件（営業中・駐車場・子連れ・チェーン除く・最低件数）を緩めると表示される場合があります。"
+                ? "絞り込み条件（営業中・駐車場・子連れ・チェーン除く・予算・最低件数）を緩めると表示される場合があります。"
                 : "検索半径を広げるか、ジャンルを「すべて」に変更してみてください。"}
             </p>
             {hasActiveClientFilters && (
@@ -698,6 +898,7 @@ export function GourmetRadarApp() {
                   setParkingOnly(false);
                   setGoodForChildrenOnly(false);
                   setExcludeChains(false);
+                  setBudgetFilter("all");
                   setMinReviewCount(0);
                 }}
                 className="mt-4 inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-xs font-bold text-white shadow-sm transition hover:bg-brand-700"
@@ -710,15 +911,45 @@ export function GourmetRadarApp() {
         )}
 
         {!errorMessage && !isLoading && rankedResult.items.length > 0 && (
-          <ol className="space-y-3">
-            {rankedResult.items.map((place, index) => (
-              <li key={place.id}>
-                <PlaceCard place={place} rank={index + 1} />
-              </li>
-            ))}
-          </ol>
+          viewMode === "map" ? (
+            <DynamicMapView
+              origin={coords}
+              areaLabel={areaLabel}
+              radius={radius}
+              places={rankedResult.items}
+              favoriteIds={favoriteIds}
+              onToggleFavorite={handleToggleFavorite}
+              onShare={handleSharePlace}
+            />
+          ) : (
+            <ol className="space-y-3">
+              {rankedResult.items.map((place, index) => (
+                <li key={place.id}>
+                  <PlaceCard
+                    place={place}
+                    rank={index + 1}
+                    isFavorite={favoriteIds.has(place.id)}
+                    onToggleFavorite={handleToggleFavorite}
+                    onShare={handleSharePlace}
+                  />
+                </li>
+              ))}
+            </ol>
+          )
         )}
       </main>
+
+      {/* 共有・保存完了トースト */}
+      {toastMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-stone-900/95 px-4 py-2.5 text-xs font-bold text-white shadow-lg"
+        >
+          <Check className="h-3.5 w-3.5 text-emerald-400" />
+          <span className="whitespace-nowrap">{toastMessage}</span>
+        </div>
+      )}
     </div>
   );
 }

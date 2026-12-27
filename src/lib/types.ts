@@ -48,6 +48,8 @@ export type SortOption = "bayesian" | "rating" | "reviews" | "distance";
 
 export type MinReviewCount = 0 | 10 | 30 | 100;
 
+export type BudgetFilter = "all" | "budget" | "moderate" | "upscale";
+
 export type PriceLevel =
   | "PRICE_LEVEL_UNSPECIFIED"
   | "PRICE_LEVEL_FREE"
@@ -126,6 +128,8 @@ export interface RankedPlace extends PlaceItem {
   openingStatus: OpeningStatusResult;
   koharuComment: string;
   distanceMeters: number;
+  walkingMinutes: number;
+  compassDirection: string;
 }
 
 export interface PlacesApiResponse {
@@ -428,6 +432,13 @@ export const MIN_REVIEW_OPTIONS: { value: MinReviewCount; label: string }[] = [
   { value: 10, label: "10件以上" },
   { value: 30, label: "30件以上" },
   { value: 100, label: "100件以上" },
+];
+
+export const BUDGET_OPTIONS: { value: BudgetFilter; label: string }[] = [
+  { value: "all", label: "予算すべて" },
+  { value: "budget", label: "¥ 安め" },
+  { value: "moderate", label: "¥¥ ふつう" },
+  { value: "upscale", label: "¥¥¥+ 高め" },
 ];
 
 export const SORT_OPTIONS: { value: SortOption; label: string }[] = [

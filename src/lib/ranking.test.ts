@@ -2,16 +2,21 @@ import { describe, expect, it } from "vitest";
 import {
   buildCoinParkingUrl,
   buildLatestStatusSearchUrl,
+  buildShareText,
   buildTabelogSearchUrl,
   calculateBayesianScore,
+  calculateCompassDirection,
   calculateDistanceMeters,
   calculateGourmetIndex,
   calculateGourmetScore,
   calculateMeanRating,
+  calculateWalkingMinutes,
   filterAndSortPlaces,
   formatDistance,
   formatPriceLevel,
   isLowSampleRiskPlace,
+  matchesBudgetFilter,
+  pickKoharuRecommendation,
 } from "./ranking";
 import type { Coordinates, PlaceItem } from "./types";
 
@@ -261,5 +266,51 @@ describe("scene-based ranking & client filters", () => {
     expect(indie).toBeGreaterThan(chain);
     expect(calculateGourmetIndex(4.5, 200)).toBeGreaterThanOrEqual(3.5);
     expect(calculateGourmetIndex(3.75, 120)).toBeLessThan(3.25);
+  });
+
+  it("computes walking minutes, compass direction, budget filter, share text, and Koharu pick", () => {
+    expect(calculateWalkingMinutes(80)).toBe(1);
+    expect(calculateWalkingMinutes(240)).toBe(3);
+    expect(calculateWalkingMinutes(241)).toBe(4);
+
+    // North & East from Shibuya
+    expect(
+      calculateCompassDirection(
+        SHIBUYA_STATION.lat,
+        SHIBUYA_STATION.lng,
+        SHIBUYA_STATION.lat + 0.01,
+        SHIBUYA_STATION.lng
+      )
+    ).toBe("北");
+    expect(
+      calculateCompassDirection(
+        SHIBUYA_STATION.lat,
+        SHIBUYA_STATION.lng,
+        SHIBUYA_STATION.lat + 0.01,
+        SHIBUYA_STATION.lng + 0.01
+      )
+    ).toBe("北東");
+
+    expect(matchesBudgetFilter("PRICE_LEVEL_INEXPENSIVE", "budget")).toBe(true);
+    expect(matchesBudgetFilter("PRICE_LEVEL_EXPENSIVE", "budget")).toBe(false);
+    expect(matchesBudgetFilter("PRICE_LEVEL_MODERATE", "moderate")).toBe(true);
+    expect(matchesBudgetFilter("PRICE_LEVEL_VERY_EXPENSIVE", "upscale")).toBe(true);
+
+    const res = filterAndSortPlaces(SAMPLE_PLACES, SHIBUYA_STATION, {
+      sortBy: "bayesian",
+      openNowOnly: false,
+      budgetFilter: "budget",
+      minReviewCount: 0,
+    });
+    expect(res.items.every((p) => p.priceLevel === "PRICE_LEVEL_INEXPENSIVE")).toBe(
+      true
+    );
+    expect(buildShareText(res.items[0])).toContain("【GourmetRadar】");
+    expect(buildShareText(res.items[0])).toContain("徒歩");
+
+    const pick1 = pickKoharuRecommendation(res.items, [], () => 0);
+    expect(pick1).not.toBeNull();
+    const pick2 = pickKoharuRecommendation(res.items, [pick1!.id], () => 0);
+    expect(pick2?.id).not.toBe(pick1?.id);
   });
 });
